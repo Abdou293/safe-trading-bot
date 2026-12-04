@@ -1,0 +1,10 @@
+# Used ONLY for the working-folder scan. The staged and history scans use the
+# default rules with no exceptions.
+title = "folder scan"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Local, git-ignored files: real secrets belong in .env; .venv is third-party code"
+paths = ['''(^|/)\.env$''', '''(^|/)\.venv/''']
