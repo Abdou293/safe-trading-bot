@@ -1,0 +1,44 @@
+# Research round 1, development sample. Fixed and committed BEFORE the first run.
+# See docs/RESEARCH_PLAN.md.
+exchange: binance
+symbols: ["BTC/USDT:USDT", "ETH/USDT:USDT"]
+
+warmup_start: 2024-02-01 # only warms up indicators
+start: 2024-12-01
+end: 2026-12-01 # exclusive
+execution_timeframe: 1m
+
+initial_balance: "10000"
+risk_percent: "1"
+max_leverage: "3"
+fee_rate: "0.0005"
+slippage: "0.0002"
+latency_seconds: 60
+latency_comparison_seconds: [0, 60, 300]
+
+warmup_multiplier: 5
+train_months: 12
+test_months: 3
+min_trades: 20
+
+criteria:
+  sample: walk-forward
+  max_drawdown_pct: 25
+  min_trades: 0
+
+strategies:
+  - name: donchian_breakout
+    timeframe: 4h
+    params: { channel_period: 20, atr_period: 14, atr_stop_multiple: 2.0 }
+    grid:
+      channel_period: [20, 40, 60]
+      atr_stop_multiple: [2.0, 3.0]
+      reward_multiples: [[2.0, 4.0], [3.0, 6.0]]
+
+  - name: trend_pullback
+    timeframe: 4h
+    params: { pullback_period: 20, trend_period: 180, atr_period: 14, atr_stop_multiple: 2.0 }
+    grid:
+      pullback_period: [10, 20, 40]
+      trend_period: [90, 180, 360]
+      atr_stop_multiple: [2.0, 3.0]

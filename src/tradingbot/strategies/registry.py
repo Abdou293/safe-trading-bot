@@ -4,12 +4,21 @@ from collections.abc import Mapping
 from typing import Any
 
 from tradingbot.strategies.base import DEFAULT_WARMUP_MULTIPLIER, Strategy
+from tradingbot.strategies.donchian_breakout import DonchianBreakout
 from tradingbot.strategies.opening_range_breakout import OpeningRangeBreakout
 from tradingbot.strategies.rsi_mean_reversion import RsiMeanReversion
 from tradingbot.strategies.sma_crossover import SmaCrossover
+from tradingbot.strategies.trend_pullback import TrendPullback
 
 STRATEGIES: dict[str, type[Strategy]] = {
-    cls.name: cls for cls in (SmaCrossover, RsiMeanReversion, OpeningRangeBreakout)
+    cls.name: cls
+    for cls in (
+        SmaCrossover,
+        RsiMeanReversion,
+        OpeningRangeBreakout,
+        DonchianBreakout,
+        TrendPullback,
+    )
 }
 
 

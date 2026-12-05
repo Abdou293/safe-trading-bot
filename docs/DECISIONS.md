@@ -47,6 +47,7 @@ Options and trade-offs were proposed, then approved by the project lead.
 | 22 | Historical funding rates applied; otherwise a fixed 0.01% per 8 h charged as a cost | Funding is priced at the candle open, an approximation |
 | 23 | Walk-forward 6 months selection / 2 months test, grids of at most 20 sets, ranked by average R with at least 30 trades, with overfitting warnings | Fewer parameter sets explored |
 | 24 | Settings committed before results are seen; all strategies reported on 2024-12-01 to 2026-11-30; raw exchange data not published | Losing results are published |
+| 25 | Research round 1: slower 4h strategies, hypotheses and pass criteria registered before any run, holdout 2021-01 to 2024-11 used once (docs/RESEARCH_PLAN.md) | May show again that there is no edge; results are published either way |
 
 ### Implementation choices accepted at the end-of-phase review
 

@@ -4,7 +4,7 @@ import itertools
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -38,6 +38,14 @@ class StrategyPlan(_Strict):
         return sets
 
 
+class Criteria(_Strict):
+    """Pass criteria fixed before a run. A strategy must pass on every symbol."""
+
+    sample: Literal["walk-forward", "default-parameters"]
+    max_drawdown_pct: float = Field(gt=0, le=100)
+    min_trades: int = Field(default=0, ge=0)
+
+
 class BacktestPlan(_Strict):
     exchange: str
     symbols: list[str] = Field(min_length=1)
@@ -56,6 +64,7 @@ class BacktestPlan(_Strict):
     train_months: int = Field(default=6, ge=1)
     test_months: int = Field(default=2, ge=1)
     min_trades: int = Field(default=30, ge=1)
+    criteria: Criteria | None = None
     strategies: list[StrategyPlan] = Field(min_length=1)
 
     @model_validator(mode="after")

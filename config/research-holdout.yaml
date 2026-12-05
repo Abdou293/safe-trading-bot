@@ -1,0 +1,37 @@
+# Research round 1, HOLDOUT. Run once, and only for strategies that passed the development
+# gate (remove the others before running). See docs/RESEARCH_PLAN.md.
+exchange: binance
+symbols: ["BTC/USDT:USDT", "ETH/USDT:USDT"]
+
+warmup_start: 2020-03-01 # only warms up indicators
+start: 2021-01-01
+end: 2024-12-01 # exclusive
+execution_timeframe: 1m
+
+initial_balance: "10000"
+risk_percent: "1"
+max_leverage: "3"
+fee_rate: "0.0005"
+slippage: "0.0002"
+latency_seconds: 60
+latency_comparison_seconds: [0, 60, 300]
+
+warmup_multiplier: 5
+train_months: 12
+test_months: 3
+min_trades: 20
+
+criteria:
+  sample: default-parameters
+  max_drawdown_pct: 25
+  min_trades: 100
+
+# Only the default parameters are judged here, so there is no grid.
+strategies:
+  - name: donchian_breakout
+    timeframe: 4h
+    params: { channel_period: 20, atr_period: 14, atr_stop_multiple: 2.0 }
+
+  - name: trend_pullback
+    timeframe: 4h
+    params: { pullback_period: 20, trend_period: 180, atr_period: 14, atr_stop_multiple: 2.0 }

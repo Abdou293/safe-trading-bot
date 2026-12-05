@@ -18,7 +18,7 @@ import matplotlib.pyplot as plt
 from tradingbot.backtest.dataset import Dataset, slug
 from tradingbot.backtest.experiment import RunResult
 from tradingbot.backtest.metrics import Metrics
-from tradingbot.backtest.plan import BacktestPlan
+from tradingbot.backtest.plan import BacktestPlan, Criteria
 from tradingbot.backtest.simulator import Trade
 from tradingbot.domain.money import to_float
 
@@ -132,6 +132,38 @@ def _assumptions(plan: BacktestPlan, data: Dataset) -> str:
     return _table(("Assumption", "Value"), rows)
 
 
+def failures(metrics: Metrics, criteria: Criteria) -> list[str]:
+    """Why a run misses the criteria. An empty list means it passes."""
+    found = []
+    if metrics.net_pnl <= 0:
+        found.append("net result not above zero")
+    if metrics.max_drawdown_pct >= criteria.max_drawdown_pct:
+        found.append(f"drawdown not below {criteria.max_drawdown_pct:g}%")
+    if metrics.trades < criteria.min_trades:
+        found.append(f"fewer than {criteria.min_trades} trades")
+    return found
+
+
+def _verdicts(results: Sequence[RunResult], criteria: Criteria) -> list[str]:
+    rows, passed = [], {}
+    for run in results:
+        forward = criteria.sample == "walk-forward"
+        metrics = run.walk_forward.out_of_sample if forward else run.metrics
+        reasons = failures(metrics, criteria)
+        passed[run.strategy] = passed.get(run.strategy, True) and not reasons
+        rows.append([*_identity(run), "FAIL: " + "; ".join(reasons) if reasons else "pass"])
+    return [
+        "## Pre-registered pass criteria",
+        "",
+        f"Judged on the {criteria.sample} results. A strategy passes only if every symbol passes.",
+        "",
+        _table(("Strategy", "Symbol", "TF", "Result"), rows),
+        "",
+        *[f"- **{name}: {'PASSED' if ok else 'FAILED'}**" for name, ok in passed.items()],
+        "",
+    ]
+
+
 def _run_section(run: RunResult, plan: BacktestPlan, synthetic: bool) -> list[str]:
     m, forward = run.metrics, run.walk_forward
     counts = lambda c: ", ".join(f"{k}: {v}" for k, v in sorted(c.items())) or "none"  # noqa: E731
@@ -143,8 +175,8 @@ def _run_section(run: RunResult, plan: BacktestPlan, synthetic: bool) -> list[st
         "",
         f"![equity]({_name(run)}.png)",
         "",
-        f"- Net result: {m.net_pnl:.2f} USDT, of which fees {m.fees:.2f} and funding "
-        f"{m.funding:.2f} were paid",
+        f"- Net result: {m.net_pnl:.2f} USDT after fees of {m.fees:.2f} and a net funding "
+        f"cost of {m.funding:.2f} (negative means funding was received)",
         f"- Signals skipped by the simulator: {counts(run.skipped)}",
         f"- Ideas suppressed by the engine: {counts(run.suppressed)}",
         f"- Breaks in signal history (warm-up restarted): {run.history_breaks}",
@@ -245,6 +277,7 @@ def write_report(
         "",
         _table(HEADERS, out_of_sample),
         "",
+        *(_verdicts(results, plan.criteria) if plan.criteria else []),
         "## Assumptions",
         "",
         _assumptions(plan, data),
