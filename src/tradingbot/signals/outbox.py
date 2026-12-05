@@ -5,6 +5,7 @@ cannot tell whether it arrived, it becomes ``uncertain``: it is never sent again
 user is alerted instead.
 """
 
+import asyncio
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -28,9 +29,10 @@ class MessageStatus(StrEnum):
     UNCERTAIN = "uncertain"
     EXPIRED = "expired"  # too old to be useful before it could be delivered
     CANCELLED = "cancelled"
+    FAILED = "failed"  # refused by the service: sending it again cannot work
 
 
-DROPPED = (MessageStatus.EXPIRED, MessageStatus.CANCELLED)
+DROPPED = (MessageStatus.EXPIRED, MessageStatus.CANCELLED, MessageStatus.FAILED)
 
 
 @dataclass(frozen=True)
@@ -49,9 +51,13 @@ class NotDelivered(Exception):
     """The sender is certain the message did not arrive, so it is safe to try again."""
 
 
+class Rejected(Exception):
+    """The service refused this message. Nothing arrived and a retry would not help."""
+
+
 class Sender(Protocol):
-    async def send(self, text: str) -> None:
-        """Raise ``NotDelivered`` only if nothing was delivered."""
+    async def send(self, message: Message) -> None:
+        """Raise ``NotDelivered`` or ``Rejected`` only if nothing was delivered."""
         ...
 
 
@@ -59,8 +65,8 @@ class ConsoleSender:
     def __init__(self, write: Callable[[str], None] = print) -> None:
         self._write = write
 
-    async def send(self, text: str) -> None:
-        self._write(text + "\n")
+    async def send(self, message: Message) -> None:
+        self._write(message.text + "\n")
 
 
 class OutboxStore(Protocol):
@@ -75,6 +81,7 @@ class Dispatcher:
     def __init__(self, store: OutboxStore, sender: Sender) -> None:
         self._store = store
         self._sender = sender
+        self._lock = asyncio.Lock()  # one flush at a time keeps the order
 
     def recover(self, now: datetime) -> int:
         """Call once at start-up: deliveries cut off by a crash are of unknown outcome."""
@@ -86,6 +93,10 @@ class Dispatcher:
 
     async def flush(self, now: datetime) -> int:
         """Deliver pending messages in order. Returns how many were sent."""
+        async with self._lock:
+            return await self._flush(now)
+
+    async def _flush(self, now: datetime) -> int:
         sent = 0
         done: set[str] = set()
         while True:
@@ -94,11 +105,15 @@ class Dispatcher:
                 return sent
             done.add(message.key)
             try:
-                await self._sender.send(message.text)
+                await self._sender.send(message)
             except NotDelivered:
                 with self._store.transaction() as tx:
                     tx.set_message_status(message.key, MessageStatus.PENDING, now)
                 return sent  # keep the order: try again on the next flush
+            except Rejected as error:
+                with self._store.transaction() as tx:
+                    self._fail(tx, message, str(error), now)
+                continue
             except Exception:
                 with self._store.transaction() as tx:
                     self._mark_uncertain(tx, message, now)
@@ -125,6 +140,19 @@ class Dispatcher:
                         continue
                 tx.set_message_status(message.key, MessageStatus.SENDING, now, attempted=True)
                 return message
+
+    @staticmethod
+    def _fail(tx: Any, message: Message, reason: str, now: datetime) -> None:
+        tx.set_message_status(message.key, MessageStatus.FAILED, now)
+        if message.kind is MessageKind.SIGNAL and message.signal_id:
+            tx.release_reservations(message.signal_id)
+        if not message.key.startswith(("uncertain:", "failed:")):
+            tx.enqueue(
+                f"failed:{message.key}",
+                MessageKind.HEALTH,
+                f"A {message.kind.value} message was refused and will not be sent: {reason}",
+                now,
+            )
 
     @staticmethod
     def _expire(tx: Any, message: Message, now: datetime) -> None:

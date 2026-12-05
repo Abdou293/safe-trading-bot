@@ -70,11 +70,16 @@ class AppConfig(_Strict):
             for symbol, config in self.instruments.items()
         }
 
-    def build_engine(self, instruments: Mapping[str, Instrument] | None = None) -> Engine:
+    def build_engine(
+        self,
+        instruments: Mapping[str, Instrument] | None = None,
+        *,
+        include_disabled: bool = False,
+    ) -> Engine:
         known = self.offline_instruments() if instruments is None else instruments
         bindings = []
         for entry in self.strategies:
-            if not entry.enabled:
+            if not entry.enabled and not include_disabled:
                 continue
             if entry.symbol not in known:
                 raise ValueError(f"no instrument rules for {entry.symbol}")
@@ -90,3 +95,38 @@ class AppConfig(_Strict):
 
 def load_config(path: Path) -> AppConfig:
     return AppConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+
+
+def entry_key(entry: StrategyConfig) -> tuple[str, str, str]:
+    return entry.name, entry.symbol, entry.timeframe.value
+
+
+def with_overrides(
+    config: AppConfig, overrides: Mapping[tuple[str, str, str], Mapping[str, Any]]
+) -> tuple[AppConfig, list[str]]:
+    """The configuration with run-time changes applied.
+
+    A stored change that no longer validates is left out and described in the second value,
+    so an old override can never stop the process from starting.
+    """
+    problems = []
+    entries = []
+    for entry in config.strategies:
+        changed = entry
+        for name, value in overrides.get(entry_key(entry), {}).items():
+            if name == "enabled":
+                changed = changed.model_copy(update={"enabled": bool(value)})
+                continue
+            candidate = changed.model_copy(update={"params": {**changed.params, name: value}})
+            try:
+                validate_strategy(candidate, config.warmup_multiplier)
+            except ValueError as error:
+                problems.append(f"{entry.name} {entry.symbol}: ignored {name}={value!r}: {error}")
+                continue
+            changed = candidate
+        entries.append(changed)
+    return config.model_copy(update={"strategies": entries}), problems
+
+
+def validate_strategy(entry: StrategyConfig, warmup_multiplier: int) -> None:
+    create_strategy(entry.name, entry.params, warmup_multiplier).window_bars(entry.timeframe)

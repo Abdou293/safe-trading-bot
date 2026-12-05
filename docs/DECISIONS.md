@@ -67,6 +67,23 @@ Options and trade-offs were proposed, then approved by the project lead.
 | 35 | After a restart missed candles are journalled as `late`; missed stops and targets are sent marked delayed | - |
 | 36 | `/pause` stops new signals; `/kill` also stops follow-ups and is lifted only by a local command | Follow-ups of open trades stop after a kill |
 
+## 2026-12-05 - Telegram, journal, dashboard and demo
+
+Options and trade-offs were proposed, then approved by the project lead.
+
+| # | Decision | Trade-off accepted |
+|---|---|---|
+| 37 | Delivered in two parts: Telegram and journal first, then dashboard and demo mode | One more review stop |
+| 38 | `python-telegram-bot` with long polling; bot and signals in one process, English messages | No public web address needed |
+| 39 | Commands only from the configured chat, in private; `/kill` acts at once; no unkill or reset over Telegram | Lifting a kill needs access to the host |
+| 40 | Trades reported with `/fill`, `/exit`, `/skip`, `/note`, a Skip button, and short signal ID prefixes | - |
+| 41 | `/toggle` acts at once; `/set` is validated, stored, and restarts the engine within seconds | Candles missed during the restart count as late |
+| 42 | Journal with notes and locally stored screenshots; CSV export | Screenshots are not backed up elsewhere |
+| 43 | Local Streamlit dashboard that can record trades and pause, but not kill or change settings; own results and market outcomes shown separately | - |
+| 44 | A small read-only FastAPI health endpoint | One more process |
+| 45 | Demo mode runs on clearly labelled synthetic data, because raw exchange data is not published | The demo is not market history |
+| 46 | Public demo on free hosting, read-only; the real bot runs on the user's machine | It stops while the machine sleeps, then recovers |
+
 ### Implementation choices accepted at the end-of-phase review
 
 - A candle received more than 60 seconds after its close cannot produce a fresh signal

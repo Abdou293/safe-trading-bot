@@ -1,7 +1,8 @@
 # Signals, accounts and risk rules
 
 Live signal mode reads public market data and produces messages. **It places no orders.**
-Messages are printed to the console for now; Telegram delivery is not built yet.
+Messages are printed to the console, or delivered and controlled through
+[Telegram](telegram.md) with `signals --telegram`.
 
 ```bash
 uv run python -m tradingbot.app.cli signals

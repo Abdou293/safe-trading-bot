@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 from alembic import command
 from alembic.config import Config
@@ -40,6 +41,17 @@ class JournalEntry:
     direction: str | None = None
     entry: Decimal | None = None
     stop: Decimal | None = None
+
+
+StrategyKey = tuple[str, str, str]  # strategy, symbol, timeframe
+
+
+@dataclass(frozen=True)
+class Annotation:
+    signal_id: str
+    kind: str
+    value: str
+    at: datetime
 
 
 class Store:
@@ -333,6 +345,46 @@ class Transaction:
         ):
             row.status = TradeStatus.RELEASED.value
         self._session.flush()
+
+    # -- overrides and annotations -----------------------------------------------------
+
+    def overrides(self) -> dict[StrategyKey, dict[str, Any]]:
+        found: dict[StrategyKey, dict[str, Any]] = {}
+        query = select(s.OverrideRow).order_by(s.OverrideRow.name)
+        for row in self._session.scalars(query):
+            key = (row.strategy, row.symbol, row.timeframe)
+            found.setdefault(key, {})[row.name] = json.loads(row.value)
+        return found
+
+    def set_override(self, key: StrategyKey, name: str, value: Any, at: datetime) -> None:
+        strategy, symbol, timeframe = key
+        self._session.merge(
+            s.OverrideRow(
+                strategy=strategy,
+                symbol=symbol,
+                timeframe=timeframe,
+                name=name,
+                value=json.dumps(value),
+                updated_at=at,
+            )
+        )
+        self._session.flush()
+
+    def annotate(self, signal_id: str, kind: str, value: str, at: datetime) -> None:
+        self._session.add(s.AnnotationRow(signal_id=signal_id, kind=kind, value=value, at=at))
+        self._session.flush()
+
+    def annotations(self, signal_id: str | None = None) -> list[Annotation]:
+        query = select(s.AnnotationRow).order_by(s.AnnotationRow.id)
+        if signal_id is not None:
+            query = query.where(s.AnnotationRow.signal_id == signal_id)
+        return [
+            Annotation(r.signal_id, r.kind, r.value, r.at) for r in self._session.scalars(query)
+        ]
+
+    def signal_ids(self, prefix: str) -> list[str]:
+        query = select(s.SignalRow.id).where(s.SignalRow.id.startswith(prefix, autoescape=True))
+        return list(self._session.scalars(query.limit(5)))
 
     # -- control -----------------------------------------------------------------------
 

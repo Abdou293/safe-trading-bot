@@ -29,12 +29,12 @@ class Sender:
         self.failures = list(failures)
         self.sent: list[str] = []
 
-    async def send(self, text):
+    async def send(self, message):
         if self.failures:
             failure = self.failures.pop(0)
             if failure:
                 raise failure
-        self.sent.append(text)
+        self.sent.append(message.text)
 
 
 def flush(rig, sender, now=NOW):
@@ -327,7 +327,7 @@ def live(store, exchange, sender, cycles):
             config,
             store,
             exchange,
-            sender,
+            Dispatcher(store, sender),
             clock=lambda: exchange.now,
             sleep=exchange.sleep,
             max_cycles=cycles,
@@ -390,6 +390,46 @@ def test_history_is_resumable_before_the_first_live_candle_of_a_series(rig):
     rig.warm(4)
     rig.feed(minute(1, 100))
     assert set(rig.read(lambda tx: tx.cursors())) == {SERIES, MINUTE}
+
+
+def test_a_settings_change_restarts_the_engine_and_carries_on(tmp_path, registered):
+    store = Store.sqlite(tmp_path / "bot.db")
+    sender = Sender()
+    exchange = Exchange(minutes=20)
+    built = []
+
+    async def scenario():
+        reload = asyncio.Event()
+        original = exchange.instrument
+
+        async def instrument(symbol):
+            built.append(symbol)
+            if len(built) == 1:
+                reload.set()  # a /set arrives while the engine is starting
+                await asyncio.sleep(0)
+            return await original(symbol)
+
+        exchange.instrument = instrument
+        config = AppConfig.model_validate(
+            {
+                "accounts": [{"name": "main", "initial_balance": "10000"}],
+                "strategies": [{"name": "always_long", "symbol": SYMBOL, "timeframe": "5m"}],
+            }
+        )
+        await run_live(
+            config,
+            store,
+            exchange,
+            Dispatcher(store, sender),
+            clock=lambda: exchange.now,
+            sleep=exchange.sleep,
+            max_cycles=10,
+            reload=reload,
+        )
+
+    asyncio.run(scenario())
+    assert len(built) == 2
+    assert len([t for t in sender.sent if t.startswith("SIGNAL")]) == 1
 
 
 def test_minute_candles_are_watched_for_signal_symbols(rig):

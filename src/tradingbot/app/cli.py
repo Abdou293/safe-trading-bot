@@ -13,9 +13,15 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 
+from telegram import Bot
+from telegram.error import TelegramError
+
+from tradingbot.app.bot import run_with_telegram
 from tradingbot.app.config import load_config
 from tradingbot.app.control import Controller
 from tradingbot.app.live import run_live
+from tradingbot.app.logs import setup_logging
+from tradingbot.app.secrets import MissingSecret, telegram_secrets
 from tradingbot.backtest.dataset import Dataset, create_synthetic
 from tradingbot.backtest.download import download
 from tradingbot.backtest.experiment import run_plan
@@ -26,8 +32,9 @@ from tradingbot.data.polling import utc_now
 from tradingbot.data.simulated import SimulatedAdapter, generate_candles
 from tradingbot.engine.outputs import SignalCandidate, SuppressedIdea
 from tradingbot.engine.runner import ListSink, run
+from tradingbot.journal.records import records, to_csv
 from tradingbot.persistence.store import Store
-from tradingbot.signals.outbox import ConsoleSender
+from tradingbot.signals.outbox import ConsoleSender, Dispatcher
 
 DEFAULT_CONFIG = Path("config/strategies.example.yaml")
 DEFAULT_DATABASE = Path("data/runtime/bot.db")
@@ -71,16 +78,56 @@ def demo(config_path: Path, candles: int, seed: int) -> list[str]:
     return lines
 
 
-async def signals(config_path: Path, database: Path) -> None:
-    """Live signal mode on public data. Messages are printed; no order is ever placed."""
+async def signals(config_path: Path, database: Path, telegram: bool) -> None:
+    """Live signal mode on public data. No order is ever placed."""
     config = load_config(config_path)
+    try:
+        secrets = telegram_secrets() if telegram else None
+    except MissingSecret as error:
+        raise SystemExit(f"failed: {error}") from None
+    setup_logging()
     store = Store.sqlite(database)
     fetcher = CcxtFetcher(config.exchange)
     try:
-        await run_live(config, store, fetcher, ConsoleSender())
+        if secrets:
+            screenshots = database.parent / "screenshots"
+            await run_with_telegram(config, store, fetcher, secrets, screenshots)
+        else:
+            await run_live(config, store, fetcher, Dispatcher(store, ConsoleSender()))
     finally:
         await fetcher.close()
         store.close()
+
+
+async def telegram_chats() -> list[str]:
+    """Chats that recently wrote to the bot, to find the ID for ``.env``."""
+    secrets = telegram_secrets(need_chat=False)
+    async with Bot(secrets.token) as bot:
+        updates = await bot.get_updates()
+    found = {u.effective_chat.id: u.effective_chat.type for u in updates if u.effective_chat}
+    if not found:
+        return ["No messages found. Send any message to your bot, then run this again."]
+    return [f"TELEGRAM_CHAT_ID={chat}  ({kind} chat)" for chat, kind in found.items()]
+
+
+async def telegram_test() -> list[str]:
+    secrets = telegram_secrets()
+    async with Bot(secrets.token) as bot:
+        await bot.send_message(secrets.chat_id, "Safe Trading Bot: test message.")
+    return ["Test message sent. Check your Telegram chat."]
+
+
+def export_journal(config_path: Path, database: Path, out: Path) -> list[str]:
+    config = load_config(config_path)
+    store = Store.sqlite(database)
+    try:
+        with store.transaction() as tx:
+            rows = records(tx, config.accounts)
+    finally:
+        store.close()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(to_csv(rows), encoding="utf-8")
+    return [f"{len(rows)} rows written to {out}"]
 
 
 def control(config_path: Path, database: Path, action: str, account: str | None) -> list[str]:
@@ -118,18 +165,25 @@ def main(argv: Sequence[str] | None = None) -> None:
     demo_parser.add_argument("--candles", type=int, default=3000)
     demo_parser.add_argument("--seed", type=int, default=7)
     for name, text in (
-        ("signals", "live signals from public data, printed to the console"),
+        ("signals", "live signals from public data, to the console or Telegram"),
         ("control", "status, pause, resume, kill switch and account reset"),
+        ("journal", "export the trade journal as CSV"),
     ):
         sub = commands.add_parser(name, help=text)
         sub.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
         sub.add_argument("--database", type=Path, default=DEFAULT_DATABASE)
+        if name == "signals":
+            sub.add_argument("--telegram", action="store_true", help="deliver and control")
+        if name == "journal":
+            sub.add_argument("--out", type=Path, default=Path("reports/journal.csv"))
         if name == "control":
             sub.add_argument(
                 "action",
                 choices=["status", "pause", "resume", "kill", "unkill", "reset-account"],
             )
             sub.add_argument("--account")
+    commands.add_parser("telegram-chats", help="find your chat ID after messaging the bot")
+    commands.add_parser("telegram-test", help="send a test message to your chat")
     for name, text in (
         ("download", "download public historical data for a backtest plan"),
         ("synthesize", "create SYNTHETIC data for a backtest plan"),
@@ -147,7 +201,17 @@ def main(argv: Sequence[str] | None = None) -> None:
         return
     if args.command == "signals":
         with contextlib.suppress(KeyboardInterrupt):
-            asyncio.run(signals(args.config, args.database))
+            asyncio.run(signals(args.config, args.database, args.telegram))
+        return
+    if args.command.startswith("telegram-"):
+        action = telegram_chats if args.command == "telegram-chats" else telegram_test
+        try:
+            print("\n".join(asyncio.run(action())))
+        except (MissingSecret, TelegramError) as error:
+            raise SystemExit(f"failed: {error}") from None
+        return
+    if args.command == "journal":
+        print("\n".join(export_journal(args.config, args.database, args.out)))
         return
     if args.command == "control":
         print("\n".join(control(args.config, args.database, args.action, args.account)))

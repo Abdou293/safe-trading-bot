@@ -4,7 +4,7 @@ Everything one event causes is committed in a single transaction, together with 
 position in the data stream. Time comes from the events.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime, timedelta
 
 from tradingbot.app.accounts import KILLED, PAUSED, judge, start_day
@@ -14,7 +14,7 @@ from tradingbot.domain.instrument import Instrument
 from tradingbot.domain.timeframe import Timeframe
 from tradingbot.engine.engine import Engine
 from tradingbot.engine.outputs import EngineOutput, HealthAlert, SignalCandidate, SuppressedIdea
-from tradingbot.persistence.store import JournalEntry, Store, Transaction
+from tradingbot.persistence.store import JournalEntry, Store, StrategyKey, Transaction
 from tradingbot.risk.config import AccountConfig
 from tradingbot.risk.ledger import Trade, last_moment
 from tradingbot.risk.tracker import DAILY, DRAWDOWN, assess
@@ -46,6 +46,7 @@ class SignalService:
         exchange: str,
         latency: timedelta = timedelta(seconds=60),
         max_delay: timedelta = timedelta(seconds=60),
+        disabled: Collection[StrategyKey] = (),  # switched off in the configuration file
     ) -> None:
         if not accounts:
             raise ValueError("at least one account must be configured")
@@ -56,6 +57,7 @@ class SignalService:
         self._exchange = exchange
         self._latency = latency
         self._max_delay = max_delay
+        self._disabled = set(disabled)
         self._warmed: dict[SeriesKey, datetime] = {}  # history not yet noted as processed
 
     def watched_series(self) -> dict[SeriesKey, int]:
@@ -187,6 +189,10 @@ class SignalService:
             checked_until=closed,
         )
 
+    def _enabled(self, tx: Transaction, signal: Signal) -> bool:
+        key = (signal.strategy, signal.series.symbol, signal.series.timeframe.value)
+        return tx.overrides().get(key, {}).get("enabled", key not in self._disabled)
+
     @staticmethod
     def _occupied(tx: Transaction, signal: Signal) -> bool:
         """Is an earlier signal of this strategy and series still in the market for someone?"""
@@ -208,6 +214,8 @@ class SignalService:
             held = KILLED
         elif tx.flag(PAUSED):
             held = PAUSED
+        elif not self._enabled(tx, signal):
+            held = "disabled"
         elif self._occupied(tx, signal):
             held = "signal-active"  # as in the backtest: one position per strategy and series
         if held:

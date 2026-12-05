@@ -1,8 +1,8 @@
 # Architecture
 
 Built: data adapters, session recording, engine, strategies, position sizing, backtester,
-signals, account risk rules and persistence. Planned: Telegram delivery and control, trade
-journal export, dashboard and API.
+signals, account risk rules, persistence, Telegram delivery and control, and the trade
+journal. Planned: dashboard, health API and demo mode.
 
 ```text
 DataAdapter (PollingFeed + CcxtFetcher / CSV / Simulated)
@@ -41,7 +41,8 @@ DataAdapter (PollingFeed + CcxtFetcher / CSV / Simulated)
 ```text
 market event --> SignalService --(one database transaction)--> signals, trades, journal,
                                                                 outbox, stream position
-outbox --> Dispatcher --> Sender (console now, Telegram later)
+outbox --> Dispatcher --> Sender (console or Telegram)
+Telegram chat --> Commands --> Controller / StrategySettings --> database
 ```
 
 See [signals and risk](signals-and-risk.md).

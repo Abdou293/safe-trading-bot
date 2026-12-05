@@ -144,6 +144,45 @@ class Controller:
                         at,
                     )
 
+    def skip_all(self, signal_id: str, at: datetime) -> list[str]:
+        """Skip a signal for every account that has reported nothing on it."""
+        with self._store.transaction() as tx:
+            waiting = [
+                trade.account
+                for trade in tx.trades(signal_id=signal_id)
+                if trade.status is TradeStatus.RESERVED and trade.account in self._accounts
+            ]
+        for account in waiting:
+            self.report_skip(account, signal_id, at)
+        return waiting
+
+    def find_signal(self, prefix: str) -> str:
+        """The one signal whose ID starts with ``prefix`` (at least four characters)."""
+        prefix = prefix.lower()
+        if len(prefix) < 4:
+            raise ReportError("give at least 4 characters of the signal ID")
+        with self._store.transaction() as tx:
+            found = tx.signal_ids(prefix)
+        if not found:
+            raise ReportError(f"no signal starts with {prefix}")
+        if len(found) > 1:
+            raise ReportError(f"{prefix} matches several signals: {', '.join(found)}")
+        return found[0]
+
+    def add_note(self, signal_id: str, text: str, at: datetime) -> None:
+        self._annotate(signal_id, "note", text.strip(), at)
+
+    def add_screenshot(self, signal_id: str, path: str, at: datetime) -> None:
+        self._annotate(signal_id, "screenshot", path, at)
+
+    def _annotate(self, signal_id: str, kind: str, value: str, at: datetime) -> None:
+        if not value:
+            raise ReportError("nothing to attach")
+        with self._store.transaction() as tx:
+            if tx.signal(signal_id) is None:
+                raise ReportError(f"no signal {signal_id}")
+            tx.annotate(signal_id, kind, value, at)
+
     # -- status --------------------------------------------------------------------------
 
     def status(self, account: str, now: datetime) -> tuple[Snapshot, Payout, list[str]]:

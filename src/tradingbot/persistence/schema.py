@@ -151,3 +151,26 @@ class ControlRow(Base):
     name: Mapped[str] = mapped_column(String(32), primary_key=True)
     value: Mapped[str] = mapped_column(String(64))
     updated_at: Mapped[datetime] = mapped_column(UtcText)
+
+
+class OverrideRow(Base):
+    """A setting changed at run time. It wins over the configuration file."""
+
+    __tablename__ = "overrides"
+    strategy: Mapped[str] = mapped_column(String(64), primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(64), primary_key=True)
+    timeframe: Mapped[str] = mapped_column(String(8), primary_key=True)
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(Text)  # JSON
+    updated_at: Mapped[datetime] = mapped_column(UtcText)
+
+
+class AnnotationRow(Base):
+    """A note or screenshot the user attached to a signal."""
+
+    __tablename__ = "annotations"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    signal_id: Mapped[str] = mapped_column(ForeignKey("signals.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(16))  # note | screenshot
+    value: Mapped[str] = mapped_column(Text)  # the text, or a local file path
+    at: Mapped[datetime] = mapped_column(UtcText)
