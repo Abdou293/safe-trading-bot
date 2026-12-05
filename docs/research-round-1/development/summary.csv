@@ -1,0 +1,13 @@
+sample,Strategy,Symbol,TF,Trades,Return %,Max DD %,Win %,Profit factor,Avg R,Exposure %,Sharpe-like
+whole-period-default,donchian_breakout,BTCUSDT,4h,88,-1.16,11.98,36.4,0.98,0.000,77.2,0.00
+whole-period-default,trend_pullback,BTCUSDT,4h,67,-12.82,16.59,32.8,0.71,-0.197,69.4,-0.71
+whole-period-default,funding_extreme,BTCUSDT,4h,1,0.50,1.64,100.0,n/a,0.508,1.4,0.19
+whole-period-default,donchian_breakout,ETHUSDT,4h,90,15.92,10.47,37.8,1.25,0.179,80.3,0.74
+whole-period-default,trend_pullback,ETHUSDT,4h,61,17.22,6.26,41.0,1.44,0.276,69.4,0.91
+whole-period-default,funding_extreme,ETHUSDT,4h,0,0.00,0.00,n/a,n/a,n/a,0.0,n/a
+walk-forward-out-of-sample,donchian_breakout,BTCUSDT,4h,29,4.32,10.17,34.5,1.22,0.163,71.1,0.45
+walk-forward-out-of-sample,trend_pullback,BTCUSDT,4h,41,-2.74,10.69,31.7,0.90,-0.057,67.5,-0.23
+walk-forward-out-of-sample,funding_extreme,BTCUSDT,4h,0,0.00,0.00,n/a,n/a,n/a,0.0,n/a
+walk-forward-out-of-sample,donchian_breakout,ETHUSDT,4h,41,-2.44,10.06,26.8,0.92,-0.044,71.8,-0.19
+walk-forward-out-of-sample,trend_pullback,ETHUSDT,4h,35,5.35,9.78,40.0,1.26,0.162,68.1,0.63
+walk-forward-out-of-sample,funding_extreme,ETHUSDT,4h,0,0.00,0.00,n/a,n/a,n/a,0.0,n/a

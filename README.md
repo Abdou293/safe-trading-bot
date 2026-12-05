@@ -73,6 +73,11 @@ to November 2026), with default parameters and in the walk-forward out-of-sample
 Full numbers, assumptions and limitations are in the
 [backtest report](docs/backtest-report/README.md).
 
+A second, pre-registered round with three slower strategies on 4h candles also found
+**no strategy that passed** its criteria: see the
+[research plan and outcome](docs/RESEARCH_PLAN.md) and its
+[development report](docs/research-round-1/development/README.md).
+
 ### How backtest/live parity is checked
 
 `tests/unit/test_parity.py` records a live polling session that contains delays, an

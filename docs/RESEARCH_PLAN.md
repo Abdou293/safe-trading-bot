@@ -63,3 +63,21 @@ Every run is reported, failed ones included.
 - Development results are no longer fresh evidence.
 - Only forward paper trading could add that evidence, and even then past performance does
   not predict future results.
+
+## Outcome (added after the development run, nothing above was changed)
+
+**No strategy passed the development gate, so the holdout was not downloaded or run.**
+[Full development report](research-round-1/development/README.md).
+
+| Strategy | BTC out of sample | ETH out of sample | Gate |
+|---|---|---|---|
+| Donchian breakout | +4.32% (29 trades) | -2.44% (41 trades) | failed |
+| Trend pullback | -2.74% (41 trades) | +5.35% (35 trades) | failed |
+| Funding extreme | no trades | no trades | failed |
+
+- The two trend strategies lost far less than the first three examples, but neither works on
+  both symbols. A rough 95% interval around each of their whole-period average R values
+  includes zero, so these samples cannot tell a small edge from luck.
+- The funding threshold fixed in advance was almost never reached: of 2190 payments per
+  symbol in the period, one BTC payment and no ETH payment was at or beyond 0.0005. It was
+  **not** lowered after seeing this.
