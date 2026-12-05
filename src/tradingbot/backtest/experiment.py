@@ -50,10 +50,13 @@ class RunResult:
 
 
 def _generate(task: tuple) -> SignalSet:
-    path, series, instrument, name, params, multiplier, start, end = task
+    path, funding, series, instrument, name, params, multiplier, start, end = task
     strategy = create_strategy(name, params, multiplier)
     engine = Engine([StrategyBinding(strategy, instrument, series)])
-    outputs = generate_outputs(CsvAdapter({series: path}), engine)
+    if engine.required_funding() and funding is None:
+        raise RuntimeError(f"{name} needs historical funding rates for {series.symbol}")
+    files = {series.symbol: funding} if funding else {}
+    outputs = generate_outputs(CsvAdapter({series: path}, files), engine)
     errors = [
         o for o in outputs if isinstance(o, HealthAlert) and o.kind is AlertKind.STRATEGY_ERROR
     ]
@@ -74,7 +77,17 @@ def _tasks(
     start: datetime = plan.moment(plan.start)
     end: datetime = plan.moment(plan.end)
     return [
-        (data.path(series), series, item, strategy.name, p, plan.warmup_multiplier, start, end)
+        (
+            data.path(series),
+            data.funding_file(series.symbol),
+            series,
+            item,
+            strategy.name,
+            p,
+            plan.warmup_multiplier,
+            start,
+            end,
+        )
         for p in strategy.parameter_sets()
     ]
 

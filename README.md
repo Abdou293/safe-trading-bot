@@ -12,7 +12,7 @@ Three **educational examples** are included: SMA crossover, RSI mean reversion a
 opening range breakout. They are not designed or claimed to be profitable. Enable and
 tune them per symbol in a copy of `config/strategies.example.yaml`.
 
-Two slower examples, a Donchian breakout and a trend pullback, belong to a
+Three slower examples (Donchian breakout, trend pullback, funding extreme) belong to a
 [pre-registered research round](docs/RESEARCH_PLAN.md).
 
 ### Warm-up window, and why values can differ from your charting platform

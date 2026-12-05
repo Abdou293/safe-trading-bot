@@ -42,3 +42,10 @@ strategies:
       pullback_period: [10, 20, 40]
       trend_period: [90, 180, 360]
       atr_stop_multiple: [2.0, 3.0]
+
+  - name: funding_extreme
+    timeframe: 4h
+    params: { threshold: "0.0005", atr_period: 14, atr_stop_multiple: 2.0 }
+    grid:
+      threshold: ["0.0003", "0.0005", "0.001"]
+      atr_stop_multiple: [2.0, 3.0]

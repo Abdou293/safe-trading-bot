@@ -19,7 +19,7 @@ from typing import Any
 from tradingbot.backtest.funding import FundingSchedule
 from tradingbot.backtest.plan import BacktestPlan
 from tradingbot.data.base import DataSourceError
-from tradingbot.data.csv_adapter import COLUMNS, load_candles, parse_timestamp
+from tradingbot.data.csv_adapter import COLUMNS, load_candles, load_funding
 from tradingbot.data.simulated import generate_candles
 from tradingbot.domain.candle import Candle, SeriesKey
 from tradingbot.domain.instrument import Instrument
@@ -125,13 +125,13 @@ class Dataset:
     def funding(self, symbol: str, start: datetime, end: datetime) -> FundingSchedule:
         if self.manifest["funding"].get(symbol) != "historical":
             return FundingSchedule.fixed(start, end)
-        with funding_path(self.directory, symbol).open(newline="", encoding="utf-8") as handle:
-            return FundingSchedule.historical(
-                [
-                    (parse_timestamp(row["timestamp"]), to_decimal(row["rate"]))
-                    for row in csv.DictReader(handle)
-                ]
-            )
+        return FundingSchedule.historical(load_funding(funding_path(self.directory, symbol)))
+
+    def funding_file(self, symbol: str) -> Path | None:
+        """Historical funding rates, or None when only an assumed rate is available."""
+        if self.manifest["funding"].get(symbol) != "historical":
+            return None
+        return funding_path(self.directory, symbol)
 
 
 def aggregate(candles: Sequence[Candle], timeframe: Timeframe) -> list[Candle]:

@@ -5,6 +5,7 @@ from typing import Any
 
 from tradingbot.strategies.base import DEFAULT_WARMUP_MULTIPLIER, Strategy
 from tradingbot.strategies.donchian_breakout import DonchianBreakout
+from tradingbot.strategies.funding_extreme import FundingExtreme
 from tradingbot.strategies.opening_range_breakout import OpeningRangeBreakout
 from tradingbot.strategies.rsi_mean_reversion import RsiMeanReversion
 from tradingbot.strategies.sma_crossover import SmaCrossover
@@ -18,6 +19,7 @@ STRATEGIES: dict[str, type[Strategy]] = {
         OpeningRangeBreakout,
         DonchianBreakout,
         TrendPullback,
+        FundingExtreme,
     )
 }
 

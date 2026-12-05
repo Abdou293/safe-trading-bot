@@ -23,14 +23,15 @@ targets at 2R and 4R.
    low of the previous N candles, on the first such candle.
 2. **Trend pullback** (`trend_pullback`): the close is on one side of a long EMA (about 30
    days) and crosses back over a short EMA in that direction.
-3. **Funding extreme** (not yet implemented): go against the crowd when the last settled
+3. **Funding extreme** (`funding_extreme`): go against the crowd when the last settled
    funding rate is at or above +T (short) or at or below -T (long), and the 4h candle
    closes in that direction. Default T = 0.0005; grid T in {0.0003, 0.0005, 0.001}, ATR stop
-   multiple in {2, 3}. The engine does not receive funding rates today, so this needs a
-   design decision first. Its rules are fixed here so that the results of the other two
-   cannot shape them.
+   multiple in {2, 3}. These rules were fixed in the first version of this plan. Feeding
+   funding into the engine was approved and built afterwards, before this strategy was run;
+   two details were fixed then: only a payment settled **strictly before** the candle close
+   counts (never one settling at the same instant), and one older than 16 hours is ignored.
 
-Defaults and grids of the first two are in `config/research-dev.yaml`.
+Defaults and grids are in `config/research-dev.yaml`.
 
 ## Method
 

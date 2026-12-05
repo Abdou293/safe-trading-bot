@@ -6,6 +6,7 @@ recorded session can be replayed exactly.
 
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
 
 from tradingbot.domain.candle import Candle, SeriesKey
@@ -63,4 +64,22 @@ class SourceError:
     message: str
 
 
-MarketEvent = CandleEvent | GapDetected | GapResolved | FeedStale | FeedRecovered | SourceError
+@dataclass(frozen=True, slots=True)
+class FundingRate:
+    settled_at: datetime
+    rate: Decimal  # paid by longs to shorts when positive
+
+
+@dataclass(frozen=True, slots=True)
+class FundingEvent:
+    """A settled funding payment of a perpetual contract. It belongs to a symbol."""
+
+    symbol: str
+    settled_at: datetime
+    rate: Decimal
+    received_at: datetime
+
+
+MarketEvent = (
+    CandleEvent | GapDetected | GapResolved | FeedStale | FeedRecovered | SourceError | FundingEvent
+)

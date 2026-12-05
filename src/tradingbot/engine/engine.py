@@ -4,6 +4,7 @@ It is synchronous and deterministic: the same events in the same order always pr
 same outputs. It performs no I/O and never reads the system clock.
 """
 
+from bisect import bisect_left
 from collections import deque
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -15,6 +16,8 @@ from tradingbot.domain.events import (
     CandleKind,
     FeedRecovered,
     FeedStale,
+    FundingEvent,
+    FundingRate,
     GapDetected,
     GapResolved,
     MarketEvent,
@@ -30,6 +33,8 @@ from tradingbot.engine.outputs import (
     SuppressionReason,
 )
 from tradingbot.strategies.base import CandleWindow, Strategy
+
+FUNDING_KEPT = 64  # settlements remembered per symbol
 
 
 @dataclass(frozen=True)
@@ -69,15 +74,26 @@ class Engine:
         self._max_signal_delay = max_signal_delay
         self._series = {key: _SeriesState(group) for key, group in sorted(grouped.items())}
         self.duplicates_ignored = 0
+        self._funding: dict[str, list[FundingRate]] = {
+            key.symbol: []
+            for key, group in grouped.items()
+            if any(b.strategy.uses_funding for b in group)
+        }
 
     def required_history(self) -> dict[SeriesKey, int]:
         """Candles a data source should preload for each series."""
         return {key: state.capacity for key, state in self._series.items()}
 
+    def required_funding(self) -> set[str]:
+        """Symbols whose funding settlements a data source should deliver."""
+        return set(self._funding)
+
     def process(self, event: MarketEvent) -> list[EngineOutput]:
         match event:
             case CandleEvent():
                 return self._on_candle(event)
+            case FundingEvent():
+                return self._on_funding(event)
             case GapDetected(series=series, missing_from=first, missing_to=last, at=at):
                 message = f"missing candles from {first.isoformat()} to {last.isoformat()}"
                 return [HealthAlert(AlertKind.GAP_DETECTED, series, at, message)]
@@ -93,6 +109,27 @@ class Engine:
                 return [HealthAlert(AlertKind.SOURCE_ERROR, series, at, message)]
             case _:
                 raise TypeError(f"unknown event: {event!r}")
+
+    def _on_funding(self, event: FundingEvent) -> list[EngineOutput]:
+        known = self._funding.get(event.symbol)
+        if known is None:
+            return []  # no strategy on this symbol uses funding
+        index = bisect_left(known, event.settled_at, key=lambda f: f.settled_at)
+        if index < len(known) and known[index].settled_at == event.settled_at:
+            if known[index].rate == event.rate:
+                self.duplicates_ignored += 1
+                return []
+            series = next(key for key in self._series if key.symbol == event.symbol)
+            message = f"funding at {event.settled_at.isoformat()} changed; keeping the first"
+            return [HealthAlert(AlertKind.FUNDING_CONFLICT, series, event.received_at, message)]
+        known.insert(index, FundingRate(event.settled_at, event.rate))
+        del known[:-FUNDING_KEPT]
+        return []
+
+    def _funding_before(self, symbol: str, moment: datetime) -> FundingRate | None:
+        known = self._funding.get(symbol, [])
+        index = bisect_left(known, moment, key=lambda f: f.settled_at)
+        return known[index - 1] if index else None
 
     def _on_candle(self, event: CandleEvent) -> list[EngineOutput]:
         candle, series = event.candle, event.series
@@ -154,7 +191,12 @@ class Engine:
             if len(candles) < strategy.min_bars(series.timeframe):
                 continue
             try:
-                window = CandleWindow(series, candles[-needed:])
+                funding = (
+                    self._funding_before(series.symbol, close_time)
+                    if strategy.uses_funding
+                    else None
+                )
+                window = CandleWindow(series, candles[-needed:], funding)
                 idea = strategy.on_candle(window, binding.instrument)
             except Exception as error:  # one faulty strategy must not stop the others
                 message = f"{strategy.name} failed: {type(error).__name__}: {error}"

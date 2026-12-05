@@ -7,7 +7,7 @@ The wall clock is read here, at the edge, and written into the events.
 
 import asyncio
 import contextlib
-from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -20,11 +20,15 @@ from tradingbot.domain.events import (
     CandleKind,
     FeedRecovered,
     FeedStale,
+    FundingEvent,
     GapDetected,
     GapResolved,
     MarketEvent,
     SourceError,
 )
+
+# Funding preloaded at start-up; strategies ignore anything much older than a day.
+FUNDING_HISTORY = timedelta(days=7)
 
 
 def utc_now() -> datetime:
@@ -45,6 +49,7 @@ class PollingFeed:
         fetcher: CandleFetcher,
         history_bars: Mapping[SeriesKey, int],
         *,
+        funding_symbols: Collection[str] = (),
         settle: timedelta = timedelta(seconds=3),
         retry_interval: timedelta = timedelta(seconds=2),
         unhealthy_interval: timedelta = timedelta(seconds=30),
@@ -57,6 +62,11 @@ class PollingFeed:
     ) -> None:
         self._fetcher = fetcher
         self._history_bars = dict(history_bars)
+        if funding_symbols and not hasattr(fetcher, "fetch_funding_rates"):
+            raise ValueError("this data source cannot provide funding rates")
+        self._funding_symbols = sorted(funding_symbols)
+        self._funding_since: dict[str, datetime] = {}
+        self._funding_failed: set[str] = set()
         self._settle = settle
         self._retry_interval = retry_interval
         self._unhealthy_interval = unhealthy_interval
@@ -71,6 +81,7 @@ class PollingFeed:
     async def stream(self, series: Sequence[SeriesKey]) -> AsyncIterator[MarketEvent]:
         cursors: dict[SeriesKey, _Cursor] = {}
         history: list[Candle] = []
+        funding: list[FundingEvent] = []
         error_reported = False
         while True:  # an outage at start-up must not kill the process
             try:
@@ -82,6 +93,8 @@ class PollingFeed:
                     history.extend(candles)
                     floor = key.timeframe.floor(self._now())
                     cursors[key] = _Cursor(candles[-1].close_time if candles else floor)
+                for symbol in self._funding_symbols:
+                    funding.extend(await self._fetch_funding(symbol))
                 break
             except TransientDataError as error:
                 if not error_reported:
@@ -92,6 +105,8 @@ class PollingFeed:
         if error_reported:
             for key in sorted(series):
                 yield FeedRecovered(key, self._now())
+        for settled in funding:
+            yield settled
         received_at = self._now()
         for candle in chronological(history):
             yield CandleEvent(candle, received_at, CandleKind.HISTORY)
@@ -102,6 +117,9 @@ class PollingFeed:
             # On failure keep the last known offset; fetching below reports the outage.
             with contextlib.suppress(TransientDataError):
                 await self._sync_clock()
+            # Funding first, so it is known when the candles after it are evaluated.
+            async for event in self._poll_funding(cursors):
+                yield event
             for key, cursor in cursors.items():
                 async for event in self._poll(key, cursor):
                     yield event
@@ -124,6 +142,42 @@ class PollingFeed:
             floor = self._unhealthy_interval if slow else self._retry_interval
             waits.append(max(due - now, floor))
         return min(waits).total_seconds()
+
+    async def _fetch_funding(self, symbol: str) -> list[FundingEvent]:
+        """Settlements not delivered yet."""
+        since = self._funding_since.get(symbol, self._now() - FUNDING_HISTORY)
+        rows = await call_with_backoff(
+            lambda: self._fetcher.fetch_funding_rates(symbol, since), self._backoff, self._sleep
+        )
+        now = self._now()
+        new = [(moment, rate) for moment, rate in rows if since <= moment <= now]
+        if new:
+            self._funding_since[symbol] = new[-1][0] + timedelta(milliseconds=1)
+        return [FundingEvent(symbol, moment, rate, now) for moment, rate in new]
+
+    async def _poll_funding(
+        self, cursors: Mapping[SeriesKey, _Cursor]
+    ) -> AsyncIterator[MarketEvent]:
+        for symbol in self._funding_symbols:
+            due = [
+                key
+                for key, cursor in cursors.items()
+                if key.symbol == symbol
+                and self._now() >= cursor.next_open + key.timeframe.duration + self._settle
+            ]
+            if not due:
+                continue
+            try:
+                events = await self._fetch_funding(symbol)
+            except TransientDataError as error:
+                if symbol not in self._funding_failed:
+                    self._funding_failed.add(symbol)
+                    message = f"funding rates: {type(error).__name__}: {error}"
+                    yield SourceError(due[0], self._now(), message)
+                continue
+            self._funding_failed.discard(symbol)
+            for event in events:
+                yield event
 
     async def _load_history(self, key: SeriesKey) -> list[Candle]:
         bars = self._history_bars[key]

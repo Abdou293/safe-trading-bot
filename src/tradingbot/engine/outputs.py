@@ -25,6 +25,7 @@ class AlertKind(StrEnum):
     CANDLE_CONFLICT = "candle-conflict"
     OUT_OF_ORDER = "out-of-order"
     STRATEGY_ERROR = "strategy-error"
+    FUNDING_CONFLICT = "funding-conflict"
 
 
 @dataclass(frozen=True, slots=True)

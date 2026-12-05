@@ -35,3 +35,7 @@ strategies:
   - name: trend_pullback
     timeframe: 4h
     params: { pullback_period: 20, trend_period: 180, atr_period: 14, atr_stop_multiple: 2.0 }
+
+  - name: funding_extreme
+    timeframe: 4h
+    params: { threshold: "0.0005", atr_period: 14, atr_stop_multiple: 2.0 }

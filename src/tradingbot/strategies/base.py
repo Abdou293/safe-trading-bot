@@ -14,6 +14,7 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
 from tradingbot.domain.candle import Candle, SeriesKey
+from tradingbot.domain.events import FundingRate
 from tradingbot.domain.ideas import Direction, TradeIdea
 from tradingbot.domain.instrument import Instrument
 from tradingbot.domain.money import round_to_step, to_decimal, to_float
@@ -29,6 +30,8 @@ class CandleWindow:
 
     series: SeriesKey
     candles: tuple[Candle, ...]
+    # Last funding settled strictly before the newest candle closed, if the strategy uses it.
+    funding: FundingRate | None = None
 
     @property
     def last(self) -> Candle:
@@ -62,6 +65,7 @@ class StrategyParams(BaseModel):
 class Strategy(ABC):
     name: ClassVar[str]
     params_model: ClassVar[type[StrategyParams]]
+    uses_funding: ClassVar[bool] = False
 
     def __init__(
         self, params: StrategyParams, warmup_multiplier: int = DEFAULT_WARMUP_MULTIPLIER

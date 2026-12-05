@@ -15,6 +15,7 @@ from tradingbot.domain.events import (
     CandleKind,
     FeedRecovered,
     FeedStale,
+    FundingEvent,
     GapDetected,
     GapResolved,
     MarketEvent,
@@ -24,9 +25,17 @@ from tradingbot.domain.timeframe import Timeframe
 
 _TYPES = {
     cls.__name__: cls
-    for cls in (CandleEvent, GapDetected, GapResolved, FeedStale, FeedRecovered, SourceError)
+    for cls in (
+        CandleEvent,
+        GapDetected,
+        GapResolved,
+        FeedStale,
+        FeedRecovered,
+        SourceError,
+        FundingEvent,
+    )
 }
-_TIMES = {"missing_from", "missing_to", "at", "expected_open", "received_at"}
+_TIMES = {"missing_from", "missing_to", "at", "expected_open", "received_at", "settled_at"}
 _PRICES = ("open", "high", "low", "close", "volume")
 
 
@@ -36,6 +45,14 @@ def _series(data: dict[str, str]) -> SeriesKey:
 
 def encode(event: MarketEvent) -> str:
     body: dict[str, Any] = {"type": type(event).__name__}
+    if isinstance(event, FundingEvent):
+        body.update(
+            symbol=event.symbol,
+            rate=str(event.rate),
+            settled_at=event.settled_at.isoformat(),
+            received_at=event.received_at.isoformat(),
+        )
+        return json.dumps(body, sort_keys=True)
     series = event.series
     body["series"] = {"symbol": series.symbol, "timeframe": series.timeframe.value}
     for item in fields(event):
@@ -51,6 +68,13 @@ def encode(event: MarketEvent) -> str:
 def decode(line: str) -> MarketEvent:
     body = json.loads(line)
     cls = _TYPES[body.pop("type")]
+    if cls is FundingEvent:
+        return FundingEvent(
+            body["symbol"],
+            datetime.fromisoformat(body["settled_at"]),
+            Decimal(body["rate"]),
+            datetime.fromisoformat(body["received_at"]),
+        )
     series = _series(body.pop("series"))
     values: dict[str, Any] = {
         name: datetime.fromisoformat(value) if name in _TIMES else value
@@ -91,11 +115,15 @@ class ReplayAdapter:
 
     async def stream(self, series: Sequence[SeriesKey]) -> AsyncIterator[MarketEvent]:
         wanted = set(series)
+        symbols = {key.symbol for key in wanted}
         with self._path.open(encoding="utf-8") as handle:
             for number, line in enumerate(handle, start=1):
                 try:
                     event = decode(line)
                 except (ValueError, KeyError, TypeError, ArithmeticError) as error:
                     raise DataSourceError(f"{self._path.name}, line {number}: {error}") from error
-                if event.series in wanted:
+                if isinstance(event, FundingEvent):
+                    if event.symbol in symbols:
+                        yield event
+                elif event.series in wanted:
                     yield event

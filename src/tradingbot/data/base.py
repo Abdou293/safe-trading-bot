@@ -7,6 +7,7 @@ WebSocket) implement it directly. Request/response sources only implement
 
 from collections.abc import AsyncIterator, Sequence
 from datetime import datetime
+from decimal import Decimal
 from typing import Protocol
 
 from tradingbot.domain.candle import Candle, SeriesKey
@@ -42,3 +43,13 @@ class CandleFetcher(Protocol):
     async def instrument(self, symbol: str) -> Instrument: ...
 
     async def close(self) -> None: ...
+
+
+class FundingFetcher(CandleFetcher, Protocol):
+    """A fetcher of a perpetual market, needed only by strategies that use funding."""
+
+    async def fetch_funding_rates(
+        self, symbol: str, since: datetime
+    ) -> list[tuple[datetime, Decimal]]:
+        """Settled payments at or after ``since``, oldest first."""
+        ...

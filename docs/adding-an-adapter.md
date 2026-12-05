@@ -32,6 +32,11 @@ Rules:
    slow down and `DataSourceError` for everything else.
 6. `instrument` returns the real tick size, quantity step and minimums.
 
+Strategies that use funding rates (`Engine.required_funding()`) also need
+`fetch_funding_rates(symbol, since)` (the `FundingFetcher` protocol), and the symbols passed
+to `PollingFeed(funding_symbols=...)`. Push sources emit `FundingEvent` themselves, once a
+payment has settled and before the candles that follow it.
+
 ## `DataAdapter` contract (push sources)
 
 `stream(series)` yields events from `domain/events.py`:
