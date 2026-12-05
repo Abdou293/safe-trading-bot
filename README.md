@@ -63,6 +63,13 @@ any result on real data was seen. Every run in it is reported, losing ones inclu
 - Manual execution delay, taker fees, slippage and funding are modelled.
 - Walk-forward testing selects parameters on past data only and warns about overfitting.
 
+### Results so far: no edge found
+
+All three example strategies **lose money** on BTC and ETH USDT perpetuals (December 2024
+to November 2026), with default parameters and in the walk-forward out-of-sample periods.
+Full numbers, assumptions and limitations are in the
+[backtest report](docs/backtest-report/README.md).
+
 ### How backtest/live parity is checked
 
 `tests/unit/test_parity.py` records a live polling session that contains delays, an

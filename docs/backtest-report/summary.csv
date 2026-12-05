@@ -1,0 +1,13 @@
+sample,Strategy,Symbol,TF,Trades,Return %,Max DD %,Win %,Profit factor,Avg R,Exposure %,Sharpe-like
+whole-period-default,sma_crossover,BTCUSDT,15m,1090,-88.80,90.33,35.3,0.72,-0.212,44.4,-4.07
+whole-period-default,rsi_mean_reversion,BTCUSDT,15m,1288,-94.42,94.74,34.1,0.71,-0.230,54.2,-4.47
+whole-period-default,opening_range_breakout,BTCUSDT,5m,671,-93.26,93.26,28.8,0.42,-0.486,21.8,-7.05
+whole-period-default,sma_crossover,ETHUSDT,15m,1152,-86.88,89.42,34.4,0.75,-0.174,42.6,-3.39
+whole-period-default,rsi_mean_reversion,ETHUSDT,15m,1344,-87.52,87.71,35.0,0.75,-0.149,57.9,-3.26
+whole-period-default,opening_range_breakout,ETHUSDT,5m,690,-87.95,88.07,31.3,0.56,-0.316,19.4,-5.14
+walk-forward-out-of-sample,sma_crossover,BTCUSDT,15m,787,-89.15,89.85,32.4,0.60,-0.310,38.4,-5.52
+walk-forward-out-of-sample,rsi_mean_reversion,BTCUSDT,15m,600,-60.22,62.89,33.7,0.72,-0.149,83.3,-2.43
+walk-forward-out-of-sample,opening_range_breakout,BTCUSDT,5m,428,-80.94,81.64,28.7,0.55,-0.422,37.2,-5.07
+walk-forward-out-of-sample,sma_crossover,ETHUSDT,15m,753,-81.51,82.42,32.0,0.65,-0.224,37.8,-4.16
+walk-forward-out-of-sample,rsi_mean_reversion,ETHUSDT,15m,541,-42.39,51.84,34.9,0.79,-0.099,68.6,-1.50
+walk-forward-out-of-sample,opening_range_breakout,ETHUSDT,5m,417,-71.85,73.16,28.5,0.65,-0.312,38.3,-3.65
