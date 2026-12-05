@@ -77,3 +77,11 @@ Options and trade-offs were proposed, then approved by the project lead.
   overstated.
 - Start-up history only warms up strategies and is not evaluated. Restart recovery must
   still journal signals missed during downtime as `late`.
+- No new signal while an earlier one of the same strategy, symbol and timeframe is still in
+  the market and not skipped or closed by every account.
+- Account percentages are of the initial balance; the position size cap is a notional value
+  in USDT.
+- A signal not delivered before its entry window ends is dropped with a notice and its
+  reserved risk released.
+- An assumed loss includes estimated fees, not slippage or funding.
+- The kill switch also cancels queued risk warnings; health alerts are still delivered.
