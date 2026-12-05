@@ -1,8 +1,11 @@
-# Architecture (planned)
+# Architecture
+
+Built: data adapters, engine, strategies. Planned: risk, signals, persistence, sinks other
+than the in-memory one, backtester, dashboard and API.
 
 ```text
-DataAdapter (CCXT / CSV / Simulated)
-        |  closed candles + timestamps
+DataAdapter (PollingFeed + CcxtFetcher / CSV / Simulated)
+        |  events: closed candles and health events, each with its own timestamps
         v
      Engine  -->  Strategy  -->  Risk sizing  -->  Prop-firm rules
         |
@@ -19,6 +22,18 @@ DataAdapter (CCXT / CSV / Simulated)
 - Strategies receive closed candles only.
 - Time comes from the data, never from the system clock.
 - A signal ID is derived from the signal's inputs, so equal inputs give equal IDs.
+
+## Event flow
+
+| Input event | Engine behaviour |
+|---|---|
+| History candle | Fills the window; never evaluated |
+| Live candle | Evaluated; becomes a signal candidate or a suppressed idea |
+| Backfilled or delayed candle | Evaluated; any idea is suppressed as `late` |
+| Identical duplicate | Ignored and counted |
+| Changed or out-of-order candle | Ignored with a health alert |
+| Break in candle continuity | Window cleared, health alert, warm-up again (`gap`) |
+| Gap, stale feed, source error | Passed on as health alerts |
 
 ## Package layout
 

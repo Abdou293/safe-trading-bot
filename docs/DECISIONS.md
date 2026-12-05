@@ -18,3 +18,28 @@ Options and trade-offs were proposed, then approved by the project lead.
 | 8 | If delivery of a signal is uncertain after a crash, do not resend; alert the user | A rare signal may be replaced by an alert, in exchange for no duplicates |
 | 9 | Private repository until publishing; secret scan before every push | - |
 | 10 | Personal portfolio material stays in a git-ignored folder | - |
+
+## 2026-12-05 - Data layer, engine and strategies
+
+Options and trade-offs were proposed; the project lead approved them and added the
+requirements in the last column.
+
+| # | Decision | Trade-off accepted | Requirements added by the project lead |
+|---|---|---|---|
+| 11 | Live data by REST polling through CCXT; adapter interface stays open for WebSocket | A few seconds of delay | Poll shortly after each close, use a candle only once confirmed closed by exchange time, respect rate limits |
+| 12 | Strategies see a fixed window of the last N closed candles | Slower backtests; indicator values differ slightly from charting platforms | Window at least 5-10x the longest indicator period, configurable, documented in the README |
+| 13 | On a data gap: backfill, otherwise warm up again before signalling | Opportunities may be missed after an outage | Health alert on detection and resolution; every late or suppressed signal journalled with a reason (`late`, `warm-up`, `gap`) |
+| 14 | Entry reference is the signal candle close; backtests fill at the next open with slippage | No limit entries in the first version | Size from reference entry to stop; the reported fill is stored separately so slippage is visible |
+| 15 | Opening range session start and time zone are configurable, default 00:00 UTC | - | IANA time zones for daylight saving, with tests on a New York transition day |
+| 16 | `Decimal` for prices, sizes and P&L; `float` only inside indicators | One conversion boundary to maintain | Conversion kept in one tested place |
+
+### Implementation choices accepted at the end-of-phase review
+
+- A candle received more than 60 seconds after its close cannot produce a fresh signal
+  (configurable).
+- The opening range strategy uses a one-session window, because it has no recursive
+  indicators.
+- Stops and targets are rounded conservatively: risk is never understated and reward never
+  overstated.
+- Start-up history only warms up strategies and is not evaluated. Restart recovery must
+  still journal signals missed during downtime as `late`.

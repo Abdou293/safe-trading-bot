@@ -1,0 +1,48 @@
+# Example configuration. All strategies are EDUCATIONAL and not designed to be profitable.
+
+# Fixed candle window = longest indicator period x this value (minimum 5).
+warmup_multiplier: 10
+# A candle received later than this after its close cannot produce a fresh signal.
+max_signal_delay_seconds: 60
+
+# Example precision rules for offline modes only; live adapters ask the exchange.
+instruments:
+  "BTC/USDT:USDT":
+    tick_size: "0.1"
+    qty_step: "0.001"
+    min_qty: "0.001"
+    min_notional: "100"
+  "ETH/USDT:USDT":
+    tick_size: "0.01"
+    qty_step: "0.001"
+    min_qty: "0.001"
+    min_notional: "20"
+
+strategies:
+  - name: sma_crossover
+    symbol: "BTC/USDT:USDT"
+    timeframe: 15m
+    params:
+      fast: 20
+      slow: 50
+      atr_period: 14
+      atr_stop_multiple: 2.0
+      reward_multiples: [1.0, 2.0]
+
+  - name: rsi_mean_reversion
+    symbol: "ETH/USDT:USDT"
+    timeframe: 15m
+    params:
+      period: 14
+      oversold: 30
+      overbought: 70
+
+  - name: opening_range_breakout
+    symbol: "BTC/USDT:USDT"
+    timeframe: 5m
+    params:
+      # Wall-clock time in an IANA zone. Futures example: "09:30" and America/New_York.
+      session_start: "00:00"
+      timezone: "UTC"
+      range_minutes: 30
+      trade_window_minutes: 240

@@ -6,7 +6,13 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 authors = [{ name = "Abdou293" }]
-dependencies = []
+dependencies = [
+    "ccxt>=4.5.96",
+    "numpy>=2.4.6",
+    "pydantic>=2.14.4",
+    "pyyaml>=6.0.4",
+    "tzdata>=2026.6",
+]
 
 [dependency-groups]
 dev = ["pre-commit", "pytest", "ruff"]
