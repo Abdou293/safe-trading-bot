@@ -3,8 +3,8 @@
 A signal-first trading framework: run strategies, receive clear signals, place trades
 yourself, keep a journal and stay inside prop-firm style risk limits.
 
-**Status:** early development. The data layer, engine and example strategies work.
-Backtesting, risk rules, Telegram, the journal and the dashboard are not built yet.
+**Status:** early development. The data layer, engine, example strategies and backtester
+work. Risk rules, Telegram, the journal and the dashboard are not built yet.
 
 ## Strategies
 
@@ -40,6 +40,35 @@ start is a local time in an IANA zone, so daylight saving changes are handled.
 ```bash
 uv run python -m tradingbot.app.cli demo
 ```
+
+## Backtesting
+
+```bash
+# real public data (about two million rows; kept local, never committed)
+uv run python -m tradingbot.app.cli download --data data/runtime/binance
+uv run python -m tradingbot.app.cli backtest --data data/runtime/binance --out docs/backtest-report
+
+# or SYNTHETIC data, without network access
+uv run python -m tradingbot.app.cli synthesize --data data/runtime/synthetic
+uv run python -m tradingbot.app.cli backtest --data data/runtime/synthetic
+```
+
+The plan in `config/backtest.yaml` (period, costs, parameter grids) was committed before
+any result on real data was seen. Every run in it is reported, losing ones included.
+
+- Signals come from the same engine as live mode; the simulator only consumes them.
+- Fills are conservative: the stop wins over a target in the same candle, a gap fills at
+  the worse price, a target needs a trade through it, and no entry is taken if price has
+  already passed the stop or the first target.
+- Manual execution delay, taker fees, slippage and funding are modelled.
+- Walk-forward testing selects parameters on past data only and warns about overfitting.
+
+### How backtest/live parity is checked
+
+`tests/unit/test_parity.py` records a live polling session that contains delays, an
+outage and missing data, replays the file through the backtester and requires identical
+outputs. A second test requires a fault-free live session to match a plain historical
+backtest of the same candles.
 
 ## Current limitations
 

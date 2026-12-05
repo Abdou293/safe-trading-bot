@@ -65,6 +65,18 @@ class CcxtFetcher:
             raise DataSourceError(f"{series}: malformed candle data: {error}") from error
         return sorted(candles, key=lambda c: c.open_time)
 
+    async def fetch_funding_rates(self, symbol: str, since: datetime) -> list[tuple[datetime, Any]]:
+        """Historical funding payments at or after ``since`` as (time, rate)."""
+        rows = await self._call(
+            self._client.fetch_funding_rate_history(
+                symbol, since=(since - EPOCH) // timedelta(milliseconds=1), limit=self.max_page
+            )
+        )
+        return sorted(
+            (EPOCH + timedelta(milliseconds=int(r["timestamp"])), to_decimal(r["fundingRate"]))
+            for r in rows
+        )
+
     async def instrument(self, symbol: str) -> Instrument:
         await self._call(self._client.load_markets())
         try:

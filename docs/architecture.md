@@ -1,7 +1,7 @@
 # Architecture
 
-Built: data adapters, engine, strategies. Planned: risk, signals, persistence, sinks other
-than the in-memory one, backtester, dashboard and API.
+Built: data adapters, session recording, engine, strategies, position sizing and the
+backtester. Planned: risk rules, signal delivery, persistence, dashboard and API.
 
 ```text
 DataAdapter (PollingFeed + CcxtFetcher / CSV / Simulated)

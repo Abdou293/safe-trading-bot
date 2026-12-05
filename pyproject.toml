@@ -8,6 +8,7 @@ license = "MIT"
 authors = [{ name = "Abdou293" }]
 dependencies = [
     "ccxt>=4.5.96",
+    "matplotlib>=3.11.2",
     "numpy>=2.4.6",
     "pydantic>=2.14.4",
     "pyyaml>=6.0.4",

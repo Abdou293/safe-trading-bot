@@ -13,6 +13,11 @@ from decimal import Decimal
 from pathlib import Path
 
 from tradingbot.app.config import load_config
+from tradingbot.backtest.dataset import Dataset, create_synthetic
+from tradingbot.backtest.download import download
+from tradingbot.backtest.experiment import run_plan
+from tradingbot.backtest.plan import load_plan
+from tradingbot.backtest.report import git_revision, write_report
 from tradingbot.data.simulated import SimulatedAdapter, generate_candles
 from tradingbot.engine.outputs import SignalCandidate, SuppressedIdea
 from tradingbot.engine.runner import ListSink, run
@@ -65,8 +70,41 @@ def main(argv: Sequence[str] | None = None) -> None:
     demo_parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     demo_parser.add_argument("--candles", type=int, default=3000)
     demo_parser.add_argument("--seed", type=int, default=7)
+    for name, text in (
+        ("download", "download public historical data for a backtest plan"),
+        ("synthesize", "create SYNTHETIC data for a backtest plan"),
+        ("backtest", "run a backtest plan and write the report"),
+    ):
+        sub = commands.add_parser(name, help=text)
+        sub.add_argument("--plan", type=Path, default=Path("config/backtest.yaml"))
+        sub.add_argument("--data", type=Path, required=True, help="data directory")
+        if name == "backtest":
+            sub.add_argument("--out", type=Path, default=Path("reports/backtest"))
+            sub.add_argument("--workers", type=int, default=None)
     args = parser.parse_args(argv)
-    print("\n".join(demo(args.config, args.candles, args.seed)))
+    if args.command == "demo":
+        print("\n".join(demo(args.config, args.candles, args.seed)))
+        return
+
+    plan = load_plan(args.plan)
+    if args.command == "download":
+        download(plan, args.data)
+    elif args.command == "synthesize":
+        create_synthetic(plan, args.data)
+        print(f"synthetic data written to {args.data}")
+    else:
+        data = Dataset(args.data)
+        revision = git_revision(Path.cwd())
+        results = run_plan(plan, data, workers=args.workers)
+        report = write_report(
+            args.out,
+            plan,
+            data,
+            results,
+            trades_directory=Path("reports/trades") / args.data.name,
+            revision=revision,
+        )
+        print(f"report written to {report}")
 
 
 if __name__ == "__main__":

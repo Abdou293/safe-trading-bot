@@ -1,0 +1,49 @@
+# Backtest plan, fixed and committed BEFORE any result on real data was seen.
+# Every strategy below is run on every symbol and every run is reported.
+exchange: binance
+symbols: ["BTC/USDT:USDT", "ETH/USDT:USDT"]
+
+warmup_start: 2024-11-20  # only warms up indicators
+start: 2024-12-01
+end: 2026-12-01 # exclusive
+execution_timeframe: 1m
+
+initial_balance: "10000"
+risk_percent: "1"
+max_leverage: "3"
+fee_rate: "0.0005" # assumption: 0.05% taker per side
+slippage: "0.0002" # assumption: 0.02%
+latency_seconds: 60
+latency_comparison_seconds: [0, 60, 300]
+
+warmup_multiplier: 10
+train_months: 6
+test_months: 2
+min_trades: 30
+
+strategies:
+  - name: sma_crossover
+    timeframe: 15m
+    params: { fast: 20, slow: 50, atr_period: 14, atr_stop_multiple: 2.0 }
+    grid:
+      fast: [10, 20, 30]
+      slow: [50, 100, 150]
+
+  - name: rsi_mean_reversion
+    timeframe: 15m
+    params: { period: 14, oversold: 30, overbought: 70, atr_period: 14, atr_stop_multiple: 2.0 }
+    grid:
+      period: [7, 14, 21]
+      atr_stop_multiple: [1.5, 2.0, 3.0]
+
+  - name: opening_range_breakout
+    timeframe: 5m
+    params:
+      session_start: "00:00"
+      timezone: "UTC"
+      range_minutes: 30
+      trade_window_minutes: 240
+      reward_multiples: [1.0, 2.0]
+    grid:
+      range_minutes: [15, 30, 60]
+      reward_multiples: [[1.0, 2.0], [2.0, 3.0]]

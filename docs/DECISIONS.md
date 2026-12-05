@@ -33,6 +33,21 @@ requirements in the last column.
 | 15 | Opening range session start and time zone are configurable, default 00:00 UTC | - | IANA time zones for daylight saving, with tests on a New York transition day |
 | 16 | `Decimal` for prices, sizes and P&L; `float` only inside indicators | One conversion boundary to maintain | Conversion kept in one tested place |
 
+## 2026-12-05 - Backtester
+
+Options and trade-offs were proposed, then approved by the project lead.
+
+| # | Decision | Trade-off accepted |
+|---|---|---|
+| 17 | One sizing module (fixed risk % or fixed size) for backtest and live. Defaults: 10,000 USDT, 1% risk, notional capped at 3x equity | Trades below exchange minimums are skipped |
+| 18 | Conservative fills: stop before target in the same candle, gap fills at the worse open, targets need one tick of trade-through, no entry if price already passed the stop or first target | Results may be slightly worse than reality |
+| 19 | Manual execution delay modelled on 1-minute candles (60 s default; 0 s and 5 min compared) | More data and slower runs |
+| 20 | Size split equally across targets, stop not moved, one open position per strategy and symbol | No trade management in the first version |
+| 21 | Taker fee 0.05% per side and 0.02% slippage on market and stop orders, both configurable | Assumptions, not any account's actual fee schedule |
+| 22 | Historical funding rates applied; otherwise a fixed 0.01% per 8 h charged as a cost | Funding is priced at the candle open, an approximation |
+| 23 | Walk-forward 6 months selection / 2 months test, grids of at most 20 sets, ranked by average R with at least 30 trades, with overfitting warnings | Fewer parameter sets explored |
+| 24 | Settings committed before results are seen; all strategies reported on 2024-12-01 to 2026-11-30; raw exchange data not published | Losing results are published |
+
 ### Implementation choices accepted at the end-of-phase review
 
 - A candle received more than 60 seconds after its close cannot produce a fresh signal
