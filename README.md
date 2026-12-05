@@ -3,8 +3,9 @@
 A signal-first trading framework: run strategies, receive clear signals, place trades
 yourself, keep a journal and stay inside prop-firm style risk limits.
 
-**Status:** early development. The data layer, engine, example strategies and backtester
-work. Risk rules, Telegram, the journal and the dashboard are not built yet.
+**Status:** early development. The data layer, engine, example strategies, backtester,
+signal generation, account risk rules and restart recovery work. Telegram, the journal
+export and the dashboard are not built yet.
 
 ## Strategies
 
@@ -43,6 +44,18 @@ start is a local time in an IANA zone, so daylight saving changes are handled.
 ```bash
 uv run python -m tradingbot.app.cli demo
 ```
+
+## Live signals and risk rules (public data, no keys, no orders)
+
+```bash
+uv run python -m tradingbot.app.cli signals
+uv run python -m tradingbot.app.cli control status
+```
+
+Signals are stored and delivered at most once, followed in the market, and checked against
+per-account prop-firm style limits with a pause and a kill switch. Messages are printed to
+the console for now. Rules, assumptions and limitations:
+[signals and risk](docs/signals-and-risk.md).
 
 ## Backtesting
 

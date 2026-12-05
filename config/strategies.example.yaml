@@ -18,6 +18,30 @@ instruments:
     min_qty: "0.001"
     min_notional: "20"
 
+# Public market data source for live signals: binance or bybit (USDT perpetuals).
+exchange: binance
+
+# One entry per account you trade by hand. Percentages are of the initial balance.
+# These numbers are ILLUSTRATIVE: copy your own firm's rules, and check how it defines them.
+accounts:
+  - name: eval-10k
+    initial_balance: "10000"
+    sizing: { mode: risk-percent, risk_percent: "0.5", max_leverage: "3" }
+    day_timezone: UTC
+    day_reset: "00:00"
+    warn_at_percent: 80
+    daily_loss_limit_percent: 5
+    max_drawdown: { mode: trailing-eod, limit_percent: 10, lock_at_initial: true }
+    max_position_notional: "20000"
+    max_trades_per_day: 5
+    consistency_max_day_percent: 50
+    profit_target_percent: 8
+    min_trading_days: 5
+    trading_hours:
+      timezone: UTC
+      days: [mon, tue, wed, thu, fri]
+      windows: ["07:00-21:00"]
+
 strategies:
   - name: sma_crossover
     symbol: "BTC/USDT:USDT"

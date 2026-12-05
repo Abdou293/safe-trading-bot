@@ -50,6 +50,23 @@ Options and trade-offs were proposed, then approved by the project lead.
 | 25 | Research round 1: slower 4h strategies, hypotheses and pass criteria registered before any run, holdout 2021-01 to 2024-11 used once (docs/RESEARCH_PLAN.md) | May show again that there is no edge; results are published either way |
 | 26 | Funding settlements enter the engine as their own event, from every data source and in recordings; a candle only sees payments settled strictly before its close | One more event type for adapters; the newest payment is used one candle late |
 
+## 2026-12-05 - Signals, risk rules and persistence
+
+Options and trade-offs were proposed, then approved by the project lead.
+
+| # | Decision | Trade-off accepted |
+|---|---|---|
+| 27 | Signal ID from exchange, strategy, symbol, timeframe, candle close and direction, without parameters | A changed setting cannot revise a signal already produced |
+| 28 | Follow-ups judged on 1-minute candles with the backtester's rules; "expired" means no valid entry | More data requests |
+| 29 | Daily loss on equity; a signal whose stop would break the limit is blocked, not shrunk | Some signals are missed close to the limit |
+| 30 | Static, end-of-day trailing and intraday trailing drawdown, optionally locked at the initial balance | More settings to match to a firm's definition |
+| 31 | Warn at 80% of a limit; the daily lock ends with the day, a drawdown lock only by manual reset | A breached account stays blocked until someone acts |
+| 32 | Position size cap reduces the size; trades per day and hours block; consistency and payout never block | - |
+| 33 | Unreported trades are judged pessimistically: risk reserved, market stops counted as losses, targets not counted | May block without need until the user reports |
+| 34 | One signal, sized and judged separately for each account | - |
+| 35 | After a restart missed candles are journalled as `late`; missed stops and targets are sent marked delayed | - |
+| 36 | `/pause` stops new signals; `/kill` also stops follow-ups and is lifted only by a local command | Follow-ups of open trades stop after a kill |
+
 ### Implementation choices accepted at the end-of-phase review
 
 - A candle received more than 60 seconds after its close cannot produce a fresh signal

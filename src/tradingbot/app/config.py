@@ -13,6 +13,7 @@ from tradingbot.domain.candle import SeriesKey
 from tradingbot.domain.instrument import Instrument
 from tradingbot.domain.timeframe import Timeframe
 from tradingbot.engine.engine import Engine, StrategyBinding
+from tradingbot.risk.config import AccountConfig
 from tradingbot.strategies.base import DEFAULT_WARMUP_MULTIPLIER, MIN_WARMUP_MULTIPLIER
 from tradingbot.strategies.registry import create_strategy
 
@@ -39,6 +40,9 @@ class StrategyConfig(_Strict):
 
 
 class AppConfig(_Strict):
+    exchange: str = "binance"  # public market data source; part of every signal ID
+    accounts: list[AccountConfig] = Field(default_factory=list)  # needed for live signals
+    tracking_latency_seconds: int = Field(default=60, ge=0)  # earliest assumed entry
     warmup_multiplier: int = Field(default=DEFAULT_WARMUP_MULTIPLIER, ge=MIN_WARMUP_MULTIPLIER)
     max_signal_delay_seconds: int = Field(default=60, ge=1)
     instruments: dict[str, InstrumentConfig] = Field(default_factory=dict)
@@ -46,6 +50,9 @@ class AppConfig(_Strict):
 
     @model_validator(mode="after")
     def _validate_strategies(self) -> "AppConfig":
+        names = [account.name for account in self.accounts]
+        if len(names) != len(set(names)):
+            raise ValueError("account names must be unique")
         seen = set()
         for entry in self.strategies:
             key = (entry.name, entry.symbol, entry.timeframe)

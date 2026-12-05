@@ -50,6 +50,7 @@ class PollingFeed:
         history_bars: Mapping[SeriesKey, int],
         *,
         funding_symbols: Collection[str] = (),
+        resume_from: Mapping[SeriesKey, datetime] | None = None,
         settle: timedelta = timedelta(seconds=3),
         retry_interval: timedelta = timedelta(seconds=2),
         unhealthy_interval: timedelta = timedelta(seconds=30),
@@ -66,6 +67,8 @@ class PollingFeed:
             raise ValueError("this data source cannot provide funding rates")
         self._funding_symbols = sorted(funding_symbols)
         self._funding_since: dict[str, datetime] = {}
+        # Close time of the last candle a previous run processed, per series.
+        self._resume_from = dict(resume_from or {})
         self._funding_failed: set[str] = set()
         self._settle = settle
         self._retry_interval = retry_interval
@@ -81,6 +84,7 @@ class PollingFeed:
     async def stream(self, series: Sequence[SeriesKey]) -> AsyncIterator[MarketEvent]:
         cursors: dict[SeriesKey, _Cursor] = {}
         history: list[Candle] = []
+        missed: dict[SeriesKey, list[Candle]] = {}
         funding: list[FundingEvent] = []
         error_reported = False
         while True:  # an outage at start-up must not kill the process
@@ -90,7 +94,11 @@ class PollingFeed:
                     if key in cursors:
                         continue
                     candles = await self._load_history(key)
-                    history.extend(candles)
+                    resume = self._resume_from.get(key)
+                    new = [c for c in candles if resume is not None and c.close_time > resume]
+                    history.extend(candles[: len(candles) - len(new)])
+                    if new:
+                        missed[key] = new
                     floor = key.timeframe.floor(self._now())
                     cursors[key] = _Cursor(candles[-1].close_time if candles else floor)
                 for symbol in self._funding_symbols:
@@ -110,6 +118,8 @@ class PollingFeed:
         received_at = self._now()
         for candle in chronological(history):
             yield CandleEvent(candle, received_at, CandleKind.HISTORY)
+        for event in self._resume_events(missed, received_at):
+            yield event
 
         cycles = 0
         while self._max_cycles is None or cycles < self._max_cycles:
@@ -120,7 +130,8 @@ class PollingFeed:
             # Funding first, so it is known when the candles after it are evaluated.
             async for event in self._poll_funding(cursors):
                 yield event
-            for key, cursor in cursors.items():
+            # Shorter timeframes first, matching the order of recorded and historical data.
+            for key, cursor in sorted(cursors.items(), key=lambda i: _poll_order(i[0])):
                 async for event in self._poll(key, cursor):
                     yield event
             cycles += 1
@@ -145,7 +156,9 @@ class PollingFeed:
 
     async def _fetch_funding(self, symbol: str) -> list[FundingEvent]:
         """Settlements not delivered yet."""
-        since = self._funding_since.get(symbol, self._now() - FUNDING_HISTORY)
+        resumed = [moment for key, moment in self._resume_from.items() if key.symbol == symbol]
+        start = min([self._now(), *resumed]) - FUNDING_HISTORY
+        since = self._funding_since.get(symbol, start)
         rows = await call_with_backoff(
             lambda: self._fetcher.fetch_funding_rates(symbol, since), self._backoff, self._sleep
         )
@@ -179,11 +192,37 @@ class PollingFeed:
             for event in events:
                 yield event
 
+    def _resume_events(
+        self, missed: Mapping[SeriesKey, list[Candle]], received_at: datetime
+    ) -> list[MarketEvent]:
+        """Candles that closed while the process was down. Only the newest may be live."""
+        events: list[MarketEvent] = []
+        gaps = {key: candles for key, candles in missed.items() if len(candles) > 1}
+        for key, candles in sorted(gaps.items()):
+            events.append(
+                GapDetected(key, self._resume_from[key], candles[-2].open_time, received_at)
+            )
+        newest = {(key, candles[-1].open_time) for key, candles in missed.items()}
+        for candle in chronological(c for candles in missed.values() for c in candles):
+            live = (candle.series, candle.open_time) in newest
+            kind = CandleKind.LIVE if live else CandleKind.BACKFILL
+            events.append(CandleEvent(candle, received_at, kind))
+        for key, candles in sorted(gaps.items()):
+            filled = _is_contiguous(self._resume_from[key], candles)
+            events.append(GapResolved(key, received_at, filled=filled))
+        return events
+
     async def _load_history(self, key: SeriesKey) -> list[Candle]:
+        """The warm-up window, plus everything after the resume point."""
         bars = self._history_bars[key]
-        since = key.timeframe.floor(self._now()) - key.timeframe.duration * (bars + 1)
-        candles = await self._fetch_closed(key, since)
-        return candles[-bars:]
+        floor = key.timeframe.floor(self._now())
+        resume = self._resume_from.get(key)
+        start = floor if resume is None else min(resume, floor)
+        candles = await self._fetch_closed(key, start - key.timeframe.duration * (bars + 1))
+        if resume is None:
+            return candles[-bars:]
+        older = [c for c in candles if c.close_time <= resume]
+        return older[-bars:] + candles[len(older) :]
 
     async def _fetch_closed(self, key: SeriesKey, since: datetime) -> list[Candle]:
         """All closed candles opening at or after ``since``, paging as needed."""
@@ -258,6 +297,10 @@ class PollingFeed:
             except TransientDataError:
                 continue
         return [found[open_time] for open_time in sorted(found)]
+
+
+def _poll_order(key: SeriesKey) -> tuple[timedelta, str]:
+    return key.timeframe.duration, key.symbol
 
 
 def _is_contiguous(expected: datetime, candles: list[Candle]) -> bool:

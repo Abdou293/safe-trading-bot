@@ -1,7 +1,8 @@
 # Architecture
 
-Built: data adapters, session recording, engine, strategies, position sizing and the
-backtester. Planned: risk rules, signal delivery, persistence, dashboard and API.
+Built: data adapters, session recording, engine, strategies, position sizing, backtester,
+signals, account risk rules and persistence. Planned: Telegram delivery and control, trade
+journal export, dashboard and API.
 
 ```text
 DataAdapter (PollingFeed + CcxtFetcher / CSV / Simulated)
@@ -34,6 +35,16 @@ DataAdapter (PollingFeed + CcxtFetcher / CSV / Simulated)
 | Changed or out-of-order candle | Ignored with a health alert |
 | Break in candle continuity | Window cleared, health alert, warm-up again (`gap`) |
 | Gap, stale feed, source error | Passed on as health alerts |
+
+## From an event to a message
+
+```text
+market event --> SignalService --(one database transaction)--> signals, trades, journal,
+                                                                outbox, stream position
+outbox --> Dispatcher --> Sender (console now, Telegram later)
+```
+
+See [signals and risk](signals-and-risk.md).
 
 ## Package layout
 

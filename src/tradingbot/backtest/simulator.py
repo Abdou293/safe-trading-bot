@@ -13,6 +13,7 @@ from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 
 from tradingbot.backtest.funding import FundingSchedule
 from tradingbot.domain.candle import Candle
+from tradingbot.domain.fills import entry_block, stop_reached, target_reached
 from tradingbot.domain.ideas import Direction
 from tradingbot.domain.instrument import Instrument
 from tradingbot.domain.money import round_to_step
@@ -164,11 +165,9 @@ class _Simulation:
         if candle.open_time >= pending.expires:
             self.skip(signal, "expired")
             return
-        if (candle.open - idea.stop) * sign <= 0:
-            self.skip(signal, "price-past-stop")
-            return
-        if (candle.open - idea.targets[0]) * sign >= 0:
-            self.skip(signal, "price-past-target")
+        blocked = entry_block(candle.open, idea.direction, idea.stop, idea.targets[0])
+        if blocked:
+            self.skip(signal, blocked)
             return
         price = self._slipped(candle.open, sign)
         fee = price * pending.qty * self.settings.costs.fee_rate
@@ -206,9 +205,7 @@ class _Simulation:
         assert position is not None
         idea = position.signal.idea
         sign = idea.direction.sign
-        worst = candle.low if sign > 0 else candle.high
-        best = candle.high if sign > 0 else candle.low
-        if (worst - idea.stop) * sign <= 0:  # the stop wins over targets in the same candle
+        if stop_reached(candle, idea.direction, idea.stop):  # the stop wins in the same candle
             gapped = (candle.open - idea.stop) * sign <= 0
             level = candle.open if gapped else idea.stop
             self._fill(position, position.remaining, self._slipped(level, -sign))
@@ -217,7 +214,7 @@ class _Simulation:
         tick = self.instrument.tick_size
         while position.legs:
             target, qty = position.legs[0]
-            if (best - target) * sign < tick:  # a touch is not enough
+            if not target_reached(candle, idea.direction, target, tick):
                 return
             position.legs.pop(0)
             self._fill(position, qty, target)

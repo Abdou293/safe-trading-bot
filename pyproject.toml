@@ -7,11 +7,13 @@ requires-python = ">=3.11"
 license = "MIT"
 authors = [{ name = "Abdou293" }]
 dependencies = [
+    "alembic>=1.20.1",
     "ccxt>=4.5.96",
     "matplotlib>=3.11.2",
     "numpy>=2.4.6",
     "pydantic>=2.14.4",
     "pyyaml>=6.0.4",
+    "sqlalchemy>=2",
     "tzdata>=2026.6",
 ]
 
