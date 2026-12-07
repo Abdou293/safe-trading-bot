@@ -102,3 +102,14 @@ Options and trade-offs were proposed, then approved by the project lead.
   reserved risk released.
 - An assumed loss includes estimated fees, not slippage or funding.
 - The kill switch also cancels queued risk warnings; health alerts are still delivered.
+
+### Telegram and journal choices accepted at review (2026-12-07)
+
+- The Skip button applies to every account that has not reported on the signal.
+- A message Telegram rejects as invalid is dropped with an alert, so it cannot block later
+  messages.
+- A command sent while the bot was offline runs when it returns, if Telegram still holds it.
+- A command interrupted by a crash is not run again; losing it is preferred to recording a
+  trade twice.
+- Connecting a real bot is postponed. Telegram has only been tested against fakes and must
+  be tried live before publishing.
