@@ -7,6 +7,8 @@ network, and the output says nothing about profitability.
 import argparse
 import asyncio
 import contextlib
+import subprocess
+import sys
 from collections import Counter
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -38,6 +40,8 @@ from tradingbot.signals.outbox import ConsoleSender, Dispatcher
 
 DEFAULT_CONFIG = Path("config/strategies.example.yaml")
 DEFAULT_DATABASE = Path("data/runtime/bot.db")
+DEMO_CONFIG = Path("config/demo.yaml")
+DEMO_DATABASE = Path("data/demo/demo.db")
 START_PRICES = {"BTC/USDT:USDT": Decimal(60000), "ETH/USDT:USDT": Decimal(3000)}
 
 
@@ -157,6 +161,31 @@ def control(config_path: Path, database: Path, action: str, account: str | None)
         store.close()
 
 
+def dashboard(config_path: Path, database: Path, demo_mode: bool, port: int) -> int:
+    """Run the web dashboard, reachable from this computer only."""
+    from tradingbot import dashboard as package
+
+    script = Path(package.__file__).with_name("app.py")
+    command = [
+        *(sys.executable, "-m", "streamlit", "run", str(script)),
+        *("--server.address", "127.0.0.1", "--server.port", str(port)),
+        *("--browser.gatherUsageStats", "false", "--server.maxUploadSize", "10"),
+        *("--", "--config", str(config_path), "--database", str(database)),
+    ]
+    if demo_mode:
+        command.append("--demo")
+    return subprocess.call(command)
+
+
+def health_api(config_path: Path, database: Path, port: int) -> None:
+    """Serve ``GET /health`` on this computer only."""
+    import uvicorn
+
+    from tradingbot.api.health import create_app
+
+    uvicorn.run(create_app(load_config(config_path), database), host="127.0.0.1", port=port)
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="tradingbot")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -182,6 +211,15 @@ def main(argv: Sequence[str] | None = None) -> None:
                 choices=["status", "pause", "resume", "kill", "unkill", "reset-account"],
             )
             sub.add_argument("--account")
+    web = commands.add_parser("dashboard", help="web dashboard on this computer")
+    web.add_argument("--demo", action="store_true", help="synthetic data, read-only")
+    web.add_argument("--config", type=Path)
+    web.add_argument("--database", type=Path)
+    web.add_argument("--port", type=int, default=8501)
+    api = commands.add_parser("health-api", help="read-only health endpoint")
+    api.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    api.add_argument("--database", type=Path, default=DEFAULT_DATABASE)
+    api.add_argument("--port", type=int, default=8000)
     commands.add_parser("telegram-chats", help="find your chat ID after messaging the bot")
     commands.add_parser("telegram-test", help="send a test message to your chat")
     for name, text in (
@@ -198,6 +236,18 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     if args.command == "demo":
         print("\n".join(demo(args.config, args.candles, args.seed)))
+        return
+    if args.command == "dashboard":
+        config = args.config or (DEMO_CONFIG if args.demo else DEFAULT_CONFIG)
+        database = args.database or (DEMO_DATABASE if args.demo else DEFAULT_DATABASE)
+        # The demo writes its own file, so it must never be pointed at the real one.
+        if args.demo and database.resolve() == DEFAULT_DATABASE.resolve():
+            raise SystemExit("failed: the demo cannot use the real database")
+        with contextlib.suppress(KeyboardInterrupt):
+            raise SystemExit(dashboard(config, database, args.demo, args.port))
+        return
+    if args.command == "health-api":
+        health_api(args.config, args.database, args.port)
         return
     if args.command == "signals":
         with contextlib.suppress(KeyboardInterrupt):

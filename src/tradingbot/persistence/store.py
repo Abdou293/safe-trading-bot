@@ -55,17 +55,18 @@ class Annotation:
 
 
 class Store:
-    def __init__(self, url: str) -> None:
+    def __init__(self, url: str, *, durable: bool = True) -> None:
         self.url = url
         self._engine = create_engine(url)
         if self._engine.dialect.name == "sqlite":
-            _configure_sqlite(self._engine)
+            _configure_sqlite(self._engine, durable)
         self.migrate()
 
     @classmethod
-    def sqlite(cls, path: Path) -> "Store":
+    def sqlite(cls, path: Path, *, durable: bool = True) -> "Store":
+        """``durable=False`` is only for data that can be rebuilt, such as the demo."""
         path.parent.mkdir(parents=True, exist_ok=True)
-        return cls(f"sqlite:///{path.as_posix()}")
+        return cls(f"sqlite:///{path.as_posix()}", durable=durable)
 
     @property
     def db_engine(self) -> DbEngine:
@@ -88,12 +89,13 @@ class Store:
         self._engine.dispose()
 
 
-def _configure_sqlite(engine: DbEngine) -> None:
+def _configure_sqlite(engine: DbEngine, durable: bool) -> None:
     @event.listens_for(engine, "connect")
     def pragmas(connection, _record):
         cursor = connection.cursor()
         cursor.execute("PRAGMA journal_mode=WAL")
-        cursor.execute("PRAGMA synchronous=FULL")  # a sent-marker must survive a crash
+        # A sent-marker must survive a crash.
+        cursor.execute(f"PRAGMA synchronous={'FULL' if durable else 'OFF'}")
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.execute("PRAGMA busy_timeout=5000")
         cursor.close()
@@ -166,7 +168,7 @@ class Transaction:
 
     def trade(self, account: str, signal_id: str) -> Trade | None:
         row = self._session.get(s.TradeRow, (account, signal_id))
-        return None if row is None else self._trade(row)
+        return None if row is None else self._trades([row])[0]
 
     def trades(self, account: str | None = None, signal_id: str | None = None) -> list[Trade]:
         query = select(s.TradeRow).order_by(s.TradeRow.created_at, s.TradeRow.signal_id)
@@ -174,7 +176,7 @@ class Transaction:
             query = query.where(s.TradeRow.account == account)
         if signal_id is not None:
             query = query.where(s.TradeRow.signal_id == signal_id)
-        return [self._trade(row) for row in self._session.scalars(query)]
+        return self._trades(list(self._session.scalars(query)))
 
     def save_trade(self, trade: Trade) -> None:
         """Saves the trade itself; exits are only ever appended with ``add_exit``."""
@@ -205,26 +207,31 @@ class Transaction:
         )
         self._session.flush()
 
-    def _trade(self, row: s.TradeRow) -> Trade:
-        query = (
-            select(s.ExitRow)
-            .where(s.ExitRow.account == row.account, s.ExitRow.signal_id == row.signal_id)
-            .order_by(s.ExitRow.id)
-        )
-        exits = tuple(Exit(e.qty, e.price, e.pnl, e.at) for e in self._session.scalars(query))
-        signal = self.signal(row.signal_id)
-        assert signal is not None
-        return Trade(
-            row.account,
-            signal,
-            row.planned_qty,
-            row.created_at,
-            TradeStatus(row.status),
-            row.fill_qty,
-            row.fill_price,
-            row.filled_at,
-            exits,
-        )
+    def _trades(self, rows: list[s.TradeRow]) -> list[Trade]:
+        """Signals and exits are loaded together, so history does not slow each event down."""
+        if not rows:
+            return []
+        ids = {row.signal_id for row in rows}
+        query = select(s.SignalRow).where(s.SignalRow.id.in_(ids))
+        signals = {row.id: _signal(row) for row in self._session.scalars(query)}
+        exits: dict[tuple[str, str], list[Exit]] = {}
+        query = select(s.ExitRow).where(s.ExitRow.signal_id.in_(ids)).order_by(s.ExitRow.id)
+        for e in self._session.scalars(query):
+            exits.setdefault((e.account, e.signal_id), []).append(Exit(e.qty, e.price, e.pnl, e.at))
+        return [
+            Trade(
+                row.account,
+                signals[row.signal_id],
+                row.planned_qty,
+                row.created_at,
+                TradeStatus(row.status),
+                row.fill_qty,
+                row.fill_price,
+                row.filled_at,
+                tuple(exits.get((row.account, row.signal_id), ())),
+            )
+            for row in rows
+        ]
 
     # -- accounts and prices -----------------------------------------------------------
 

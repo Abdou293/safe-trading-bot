@@ -1,8 +1,8 @@
 # Architecture
 
 Built: data adapters, session recording, engine, strategies, position sizing, backtester,
-signals, account risk rules, persistence, Telegram delivery and control, and the trade
-journal. Planned: dashboard, health API and demo mode.
+signals, account risk rules, persistence, Telegram delivery and control, the trade
+journal, dashboard, health API and demo mode. Planned: paper and testnet execution.
 
 ```text
 DataAdapter (PollingFeed + CcxtFetcher / CSV / Simulated)

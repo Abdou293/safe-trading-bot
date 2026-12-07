@@ -30,6 +30,7 @@ build/
 logs/
 *.log
 data/runtime/
+data/demo/
 reports/
 
 # Editors and OS

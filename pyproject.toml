@@ -9,6 +9,7 @@ authors = [{ name = "Abdou293" }]
 dependencies = [
     "alembic>=1.20.1",
     "ccxt>=4.5.96",
+    "fastapi>=0.165.2",
     "matplotlib>=3.11.2",
     "numpy>=2.4.6",
     "pydantic>=2.14.4",
@@ -16,7 +17,9 @@ dependencies = [
     "python-telegram-bot>=22",
     "pyyaml>=6.0.4",
     "sqlalchemy>=2",
+    "streamlit>=1.68.0",
     "tzdata>=2026.6",
+    "uvicorn>=0.56.0",
 ]
 
 [dependency-groups]

@@ -5,7 +5,8 @@ yourself, keep a journal and stay inside prop-firm style risk limits.
 
 **Status:** early development. The data layer, engine, example strategies, backtester,
 signal generation, account risk rules, restart recovery, Telegram control and the trade
-journal work. The dashboard and demo mode are not built yet.
+journal work, and so do the web dashboard, demo mode and health check. Paper and testnet
+execution are not built.
 
 ## Strategies
 
@@ -42,8 +43,11 @@ start is a local time in an IANA zone, so daylight saving changes are handled.
 ## Try it (synthetic data, no keys)
 
 ```bash
-uv run python -m tradingbot.app.cli demo
+uv run python -m tradingbot.app.cli dashboard --demo   # web dashboard
+uv run python -m tradingbot.app.cli demo               # engine output in the console
 ```
+
+What the demo contains and how the dashboard is secured: [dashboard](docs/dashboard.md).
 
 ## Live signals and risk rules (public data, no keys, no orders)
 
