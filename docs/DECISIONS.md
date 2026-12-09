@@ -113,3 +113,13 @@ Options and trade-offs were proposed, then approved by the project lead.
   trade twice.
 - Connecting a real bot is postponed. Telegram has only been tested against fakes and must
   be tried live before publishing.
+
+### Dashboard and demo choices accepted at review (2026-12-09)
+
+- The dashboard offers Pause and Resume only. It cannot lift the kill switch, reset an
+  account or change settings; those stay out of any web surface.
+- The dashboard has no password and binds to 127.0.0.1, so it is reachable only from this
+  computer. Public hosting only ever serves the synthetic demo, read-only.
+- The demo has its own settings (two illustrative accounts, three days of synthetic data,
+  one candle left out on purpose) and is built on first start instead of being committed.
+- Demo data is synthetic and labelled so; losing results are shown as they are.
