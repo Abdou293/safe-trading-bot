@@ -18,10 +18,10 @@ Checked on 2026-12-14, before the first push.
 | Dashboard and API bind to 127.0.0.1 | `app/cli.py` | Pass |
 | Public demo is read-only | `test_dashboard.py` | Pass |
 | Personal material ignored (`private/`) | `.gitignore`, `test_project_hygiene.py` | Pass |
+| Tests on Python 3.11, 3.12, 3.13 and the history scan in CI | `.github/workflows/ci.yml`, run on the first push | Pass |
 
 ## Not verified
 
 - Telegram with a real bot.
 - The testnet adapter against the real testnet.
-- The CI workflow: it runs on the first push.
 - Public hosting of the demo.
