@@ -135,7 +135,7 @@ Options and trade-offs were proposed, then approved by the project lead.
 - Only order placing, querying and cancelling; no funds-moving code.
 - Paper and testnet results are labelled with their source and kept apart from reports.
 
-### Execution implementation choices (awaiting review)
+### Execution implementation choices accepted at review (2026-12-14)
 
 - Testnet venue is Bybit: the library no longer supports the Binance futures testnet.
 - One account is followed (`execution.account`); one position per symbol.
