@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from tradingbot.domain.candle import SeriesKey
 from tradingbot.domain.ideas import Direction
 from tradingbot.domain.timeframe import Timeframe
+from tradingbot.execution.models import WORKING, Order, OrderStatus, Role
 from tradingbot.persistence import schema as s
 from tradingbot.risk.ledger import Exit, Trade, TradeStatus
 from tradingbot.risk.tracker import AccountState, Lock
@@ -353,6 +354,30 @@ class Transaction:
             row.status = TradeStatus.RELEASED.value
         self._session.flush()
 
+    # -- orders ------------------------------------------------------------------------
+
+    def order(self, client_id: str) -> Order | None:
+        row = self._session.get(s.OrderRow, client_id)
+        return None if row is None else _order(row)
+
+    def orders(self, venue: str | None = None, *statuses: OrderStatus) -> list[Order]:
+        query = select(s.OrderRow).order_by(s.OrderRow.created_at, s.OrderRow.client_id)
+        if venue is not None:
+            query = query.where(s.OrderRow.venue == venue)
+        if statuses:
+            query = query.where(s.OrderRow.status.in_([v.value for v in statuses]))
+        return [_order(row) for row in self._session.scalars(query)]
+
+    def order_symbols(self) -> set[str]:
+        """Symbols with an order still waiting, which therefore need price data."""
+        query = select(s.OrderRow.symbol).where(s.OrderRow.status.in_([v.value for v in WORKING]))
+        return set(self._session.scalars(query))
+
+    def save_order(self, order: Order) -> None:
+        values = dict(vars(order), role=order.role.value, status=order.status.value)
+        self._session.merge(s.OrderRow(**values))
+        self._session.flush()
+
     # -- overrides and annotations -----------------------------------------------------
 
     def overrides(self) -> dict[StrategyKey, dict[str, Any]]:
@@ -424,6 +449,12 @@ def _signal(row: s.SignalRow) -> Signal:
         outcome=row.outcome,
         closed_at=row.closed_at,
     )
+
+
+def _order(row: s.OrderRow) -> Order:
+    values = {name: getattr(row, name) for name in Order.__dataclass_fields__}
+    values["role"], values["status"] = Role(row.role), OrderStatus(row.status)
+    return Order(**values)
 
 
 def _message(row: s.MessageRow) -> Message:

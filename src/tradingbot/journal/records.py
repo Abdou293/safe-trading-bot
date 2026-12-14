@@ -7,10 +7,11 @@ Money columns come from the user's reports; assumed losses are shown separately.
 import csv
 import io
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, fields, replace
 from datetime import datetime
 from decimal import Decimal
 
+from tradingbot.execution.results import results
 from tradingbot.persistence.store import Transaction
 from tradingbot.risk.config import AccountConfig
 from tradingbot.risk.ledger import ZERO, Trade, TradeStatus
@@ -48,6 +49,10 @@ class Record:
     market_outcome: str = ""
     notes: str = ""
     screenshots: str = ""
+    # Automatic paper or testnet orders, kept apart from the reported columns above.
+    execution_source: str = ""  # paper | testnet
+    execution_state: str = ""  # pending | open | closed | not-filled
+    execution_pnl: Decimal | None = None
 
 
 def records(tx: Transaction, accounts: Sequence[AccountConfig]) -> list[Record]:
@@ -85,6 +90,23 @@ def records(tx: Transaction, accounts: Sequence[AccountConfig]) -> list[Record]:
             )
             for entry in tx.journal(action)
         ]
+    orders = tx.orders()
+    done = {}
+    for venue, account in {(o.venue, o.account) for o in orders}:
+        own = [o for o in orders if (o.venue, o.account) == (venue, account)]
+        for signal_id, result in results(own, fees.get(account, ZERO)).items():
+            done[signal_id, account] = result
+    found = [
+        replace(
+            r,
+            execution_source=done[r.signal_id, r.account].venue,
+            execution_state=done[r.signal_id, r.account].state,
+            execution_pnl=done[r.signal_id, r.account].pnl,
+        )
+        if (r.signal_id, r.account) in done
+        else r
+        for r in found
+    ]
     return sorted(found, key=lambda r: (r.time, r.signal_id, r.account))
 
 

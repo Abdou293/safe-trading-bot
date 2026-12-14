@@ -237,7 +237,9 @@ class Controller:
                 f"killed:{at.isoformat()}",
                 MessageKind.CONTROL,
                 "KILL SWITCH ON: no new signals and no follow-ups. Open positions are not "
-                "touched, manage them yourself. Only a local command on the host undoes this.",
+                "touched, manage them yourself. Automatic paper/testnet entries still waiting are "
+                "cancelled; their protective stops stay. Only a local command on the host "
+                "undoes this.",
                 at,
             )
 

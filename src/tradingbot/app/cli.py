@@ -11,7 +11,7 @@ import subprocess
 import sys
 from collections import Counter
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -19,11 +19,11 @@ from telegram import Bot
 from telegram.error import TelegramError
 
 from tradingbot.app.bot import run_with_telegram
-from tradingbot.app.config import load_config
+from tradingbot.app.config import AppConfig, ExecutionMode, load_config
 from tradingbot.app.control import Controller
 from tradingbot.app.live import run_live
 from tradingbot.app.logs import setup_logging
-from tradingbot.app.secrets import MissingSecret, telegram_secrets
+from tradingbot.app.secrets import MissingSecret, telegram_secrets, testnet_secrets
 from tradingbot.backtest.dataset import Dataset, create_synthetic
 from tradingbot.backtest.download import download
 from tradingbot.backtest.experiment import run_plan
@@ -34,6 +34,11 @@ from tradingbot.data.polling import utc_now
 from tradingbot.data.simulated import SimulatedAdapter, generate_candles
 from tradingbot.engine.outputs import SignalCandidate, SuppressedIdea
 from tradingbot.engine.runner import ListSink, run
+from tradingbot.execution.executor import Executor
+from tradingbot.execution.guard import LiveExecutionRefused
+from tradingbot.execution.models import OrderRejected
+from tradingbot.execution.paper import PaperBroker
+from tradingbot.execution.testnet import TestnetBroker
 from tradingbot.journal.records import records, to_csv
 from tradingbot.persistence.store import Store
 from tradingbot.signals.outbox import ConsoleSender, Dispatcher
@@ -82,9 +87,38 @@ def demo(config_path: Path, candles: int, seed: int) -> list[str]:
     return lines
 
 
+async def build_executor(config: AppConfig, store: Store) -> Executor | None:
+    """``None`` unless paper or testnet execution is switched on."""
+    execution = config.execution
+    if execution.mode is ExecutionMode.OFF:
+        return None
+    broker: PaperBroker | TestnetBroker
+    if execution.mode is ExecutionMode.PAPER:
+        broker = PaperBroker(execution.slippage_bps)
+    else:
+        secrets = testnet_secrets()
+        broker = TestnetBroker(secrets.key, secrets.secret)
+        try:
+            await broker.verify_key()
+        except BaseException:
+            await broker.close()
+            raise
+    assert execution.account is not None
+    return Executor(
+        store,
+        broker,
+        execution.account,
+        latency=timedelta(seconds=config.tracking_latency_seconds),
+        max_delay=timedelta(seconds=config.max_signal_delay_seconds),
+    )
+
+
 async def signals(config_path: Path, database: Path, telegram: bool) -> None:
-    """Live signal mode on public data. No order is ever placed."""
-    config = load_config(config_path)
+    """Live signal mode on public data. Orders only if paper or testnet is switched on."""
+    try:
+        config = load_config(config_path)
+    except ValueError as error:  # includes a refused execution mode
+        raise SystemExit(f"failed: {config_path}: {error}") from None
     try:
         secrets = telegram_secrets() if telegram else None
     except MissingSecret as error:
@@ -92,13 +126,22 @@ async def signals(config_path: Path, database: Path, telegram: bool) -> None:
     setup_logging()
     store = Store.sqlite(database)
     fetcher = CcxtFetcher(config.exchange)
+    executor = None
     try:
+        try:
+            executor = await build_executor(config, store)
+        except (MissingSecret, LiveExecutionRefused, OrderRejected) as error:
+            raise SystemExit(f"failed: {error}") from None
+        print(f"execution: {config.execution.mode.value}")
         if secrets:
             screenshots = database.parent / "screenshots"
-            await run_with_telegram(config, store, fetcher, secrets, screenshots)
+            await run_with_telegram(config, store, fetcher, secrets, screenshots, executor)
         else:
-            await run_live(config, store, fetcher, Dispatcher(store, ConsoleSender()))
+            dispatcher = Dispatcher(store, ConsoleSender())
+            await run_live(config, store, fetcher, dispatcher, executor=executor)
     finally:
+        if executor and isinstance(executor.broker, TestnetBroker):
+            await executor.broker.close()
         await fetcher.close()
         store.close()
 

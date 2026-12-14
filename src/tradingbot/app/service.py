@@ -66,6 +66,7 @@ class SignalService:
         with self._store.transaction() as tx:
             symbols = {key.symbol for key in watched}
             symbols |= {signal.series.symbol for signal in tx.active_signals()}
+            symbols |= tx.order_symbols()
         for symbol in sorted(symbols):
             watched.setdefault(SeriesKey(symbol, TRACKING), 1)
         return watched

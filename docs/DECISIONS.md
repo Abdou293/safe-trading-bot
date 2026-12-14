@@ -123,3 +123,23 @@ Options and trade-offs were proposed, then approved by the project lead.
 - The demo has its own settings (two illustrative accounts, three days of synthetic data,
   one candle left out on purpose) and is built on first start instead of being committed.
 - Demo data is synthetic and labelled so; losing results are shown as they are.
+
+### Execution decisions (approved 2026-12-14)
+
+- Modes are `off` (default), `paper` and `testnet`. There is no live mode; asking for one
+  stops the program at start-up.
+- Testnet keys only, trade-only, placed in `.env` by the user.
+- Only signals that passed the risk rules are executed, respecting venue precision and
+  minimum sizes. The kill switch stops execution and cancels waiting orders.
+- Client order IDs are derived from the signal ID, so nothing is sent twice.
+- Only order placing, querying and cancelling; no funds-moving code.
+- Paper and testnet results are labelled with their source and kept apart from reports.
+
+### Execution implementation choices (awaiting review)
+
+- Testnet venue is Bybit: the library no longer supports the Binance futures testnet.
+- One account is followed (`execution.account`); one position per symbol.
+- The kill switch keeps protective stops of open positions and cancels only waiting entries.
+- A position without a stop is closed at market.
+- An unconfirmed entry is not sent again; unconfirmed protective orders are.
+- A key with any wallet permission is refused.

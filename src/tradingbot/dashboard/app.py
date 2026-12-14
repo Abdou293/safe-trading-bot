@@ -116,7 +116,7 @@ def render(settings: Settings) -> None:
             _record(rows, actions)
 
 
-MONEY = ("pnl", "assumed_pnl")
+MONEY = ("pnl", "assumed_pnl", "execution_pnl")
 
 
 def _text(value: object, name: str = "") -> object:
@@ -149,6 +149,12 @@ TRADES = (
 )  # fmt: skip
 
 
+AUTOMATIC = (
+    "time", "signal_id", "account", "strategy", "symbol", "direction", "execution_source",
+    "execution_state", "execution_pnl",
+)  # fmt: skip
+
+
 def _today(rows: Sequence[Record], now: datetime) -> None:
     st.subheader("Signals today (UTC)")
     st.caption("Includes ideas that were blocked or suppressed, with the reason.")
@@ -162,6 +168,11 @@ def _journal(rows: Sequence[Record]) -> None:
     _table([r for r in newest if r.status in views.OPEN_STATUSES], TRADES, "No open trades.")
     st.subheader("Closed, skipped or not taken")
     _table([r for r in newest if r.status in views.CLOSED_STATUSES], TRADES, "None yet.")
+    automatic = [r for r in newest if r.execution_source]
+    if automatic:
+        st.subheader("Automatic paper or testnet orders")
+        st.caption("Simulated or fake money. Kept apart from your own reported results.")
+        _table(automatic, AUTOMATIC, "None.")
     st.download_button("Download the whole journal (CSV)", to_csv(rows), "journal.csv", "text/csv")
 
 

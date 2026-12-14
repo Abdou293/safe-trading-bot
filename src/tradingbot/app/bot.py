@@ -13,6 +13,7 @@ from tradingbot.app.live import run_live
 from tradingbot.app.secrets import TelegramSecrets
 from tradingbot.data.base import CandleFetcher
 from tradingbot.data.polling import utc_now
+from tradingbot.execution.executor import Executor
 from tradingbot.notify.commands import Commands
 from tradingbot.notify.telegram import TelegramBot, TelegramSender
 from tradingbot.persistence.store import Store
@@ -29,6 +30,7 @@ async def run_with_telegram(
     fetcher: CandleFetcher,
     secrets: TelegramSecrets,
     screenshots: Path,
+    executor: Executor | None = None,
 ) -> None:
     """Signals keep being produced and queued while Telegram is unreachable."""
     assert secrets.chat_id is not None
@@ -49,6 +51,8 @@ async def run_with_telegram(
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(wake.wait(), RETRY_SECONDS)
             wake.clear()
+            if executor:  # a command such as /kill takes effect immediately
+                await executor.sync(utc_now())
             await dispatcher.flush(utc_now())
 
     async def connect() -> None:
@@ -68,7 +72,9 @@ async def run_with_telegram(
         connected.set()
         wake.set()
 
-    signals = asyncio.create_task(run_live(config, store, fetcher, dispatcher, reload=reload))
+    signals = asyncio.create_task(
+        run_live(config, store, fetcher, dispatcher, reload=reload, executor=executor)
+    )
     tasks = [signals, asyncio.create_task(connect()), asyncio.create_task(deliver())]
     try:
         pending = set(tasks)

@@ -97,6 +97,7 @@ class Commands:
             unsure = len(tx.messages(MessageStatus.UNCERTAIN, MessageStatus.FAILED))
         lines = [
             f"Signals: {self._switches()}",
+            f"Automatic orders: {self._config.execution.mode.value}",
             f"Active signals: {active}",
             f"Messages waiting: {waiting}, uncertain or refused: {unsure}",
         ]

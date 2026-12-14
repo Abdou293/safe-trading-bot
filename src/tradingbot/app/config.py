@@ -3,11 +3,12 @@
 from collections.abc import Mapping
 from datetime import timedelta
 from decimal import Decimal
+from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from tradingbot.domain.candle import SeriesKey
 from tradingbot.domain.instrument import Instrument
@@ -39,6 +40,32 @@ class StrategyConfig(_Strict):
     params: dict[str, Any] = Field(default_factory=dict)
 
 
+class ExecutionMode(StrEnum):
+    OFF = "off"
+    PAPER = "paper"  # simulated here, from public prices
+    TESTNET = "testnet"  # exchange test environment, fake money
+
+
+class ExecutionConfig(_Strict):
+    """Optional order execution. There is deliberately no live mode."""
+
+    mode: ExecutionMode = ExecutionMode.OFF
+    account: str | None = None  # whose position size and risk decision are followed
+    slippage_bps: Decimal = Field(default=Decimal(5), ge=0, le=100)  # paper fills
+
+    @field_validator("mode", mode="before")
+    @classmethod
+    def _only_safe_modes(cls, value: Any) -> Any:
+        if value is False:  # YAML reads a bare `off` as a boolean
+            return ExecutionMode.OFF
+        if value not in list(ExecutionMode):
+            raise ValueError(
+                f"execution mode {value!r} is refused: only off, paper and testnet exist. "
+                "This project never trades real money."
+            )
+        return value
+
+
 class AppConfig(_Strict):
     exchange: str = "binance"  # public market data source; part of every signal ID
     accounts: list[AccountConfig] = Field(default_factory=list)  # needed for live signals
@@ -47,12 +74,15 @@ class AppConfig(_Strict):
     max_signal_delay_seconds: int = Field(default=60, ge=1)
     instruments: dict[str, InstrumentConfig] = Field(default_factory=dict)
     strategies: list[StrategyConfig] = Field(min_length=1)
+    execution: ExecutionConfig = Field(default_factory=ExecutionConfig)
 
     @model_validator(mode="after")
     def _validate_strategies(self) -> "AppConfig":
         names = [account.name for account in self.accounts]
         if len(names) != len(set(names)):
             raise ValueError("account names must be unique")
+        if self.execution.mode is not ExecutionMode.OFF and self.execution.account not in names:
+            raise ValueError("execution.account must name one of the configured accounts")
         seen = set()
         for entry in self.strategies:
             key = (entry.name, entry.symbol, entry.timeframe)

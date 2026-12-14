@@ -5,8 +5,9 @@ yourself, keep a journal and stay inside prop-firm style risk limits.
 
 **Status:** early development. The data layer, engine, example strategies, backtester,
 signal generation, account risk rules, restart recovery, Telegram control and the trade
-journal work, and so do the web dashboard, demo mode and health check. Paper and testnet
-execution are not built.
+journal work, and so do the web dashboard, demo mode and health check. Optional paper and
+testnet execution is built and off by default; the testnet part has only been tested
+against fakes.
 
 ## Strategies
 
@@ -49,7 +50,7 @@ uv run python -m tradingbot.app.cli demo               # engine output in the co
 
 What the demo contains and how the dashboard is secured: [dashboard](docs/dashboard.md).
 
-## Live signals and risk rules (public data, no keys, no orders)
+## Live signals and risk rules (public data, no keys)
 
 ```bash
 uv run python -m tradingbot.app.cli signals
@@ -60,6 +61,12 @@ Signals are stored and delivered at most once, followed in the market, and check
 per-account prop-firm style limits with a pause and a kill switch. Rules, assumptions and
 limitations: [signals and risk](docs/signals-and-risk.md). Delivery, commands and the
 journal export: [Telegram](docs/telegram.md).
+
+## Optional execution (off by default)
+
+Signals that passed the risk rules can also be placed as simulated (paper) orders or on an
+exchange testnet. There is no live mode, and the program refuses to start if asked for one:
+[execution](docs/execution.md).
 
 ## Backtesting
 

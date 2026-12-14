@@ -165,6 +165,28 @@ class OverrideRow(Base):
     updated_at: Mapped[datetime] = mapped_column(UtcText)
 
 
+class OrderRow(Base):
+    """A paper or testnet order. The client ID makes sending it idempotent."""
+
+    __tablename__ = "orders"
+    client_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    signal_id: Mapped[str] = mapped_column(ForeignKey("signals.id"), index=True)
+    account: Mapped[str] = mapped_column(String(64))
+    venue: Mapped[str] = mapped_column(String(16))
+    symbol: Mapped[str] = mapped_column(String(64))
+    role: Mapped[str] = mapped_column(String(8))
+    side: Mapped[str] = mapped_column(String(4))
+    qty: Mapped[Decimal] = mapped_column(DecimalText)
+    price: Mapped[Decimal | None] = mapped_column(DecimalText)
+    created_at: Mapped[datetime] = mapped_column(UtcText)
+    updated_at: Mapped[datetime] = mapped_column(UtcText)
+    active_from: Mapped[datetime] = mapped_column(UtcText)
+    status: Mapped[str] = mapped_column(String(16), index=True)
+    filled_qty: Mapped[Decimal] = mapped_column(DecimalText)
+    avg_price: Mapped[Decimal | None] = mapped_column(DecimalText)
+    exchange_id: Mapped[str | None] = mapped_column(String(64))
+
+
 class AnnotationRow(Base):
     """A note or screenshot the user attached to a signal."""
 

@@ -14,6 +14,9 @@ from tradingbot.app.control import ReportError
 from tradingbot.app.live import run_live
 from tradingbot.data.base import TransientDataError
 from tradingbot.domain.events import CandleKind, SourceError
+from tradingbot.execution.executor import Executor
+from tradingbot.execution.models import Role
+from tradingbot.execution.paper import PaperBroker
 from tradingbot.persistence.schema import Base
 from tradingbot.persistence.store import Store
 from tradingbot.risk.ledger import TradeStatus
@@ -315,7 +318,7 @@ class Exchange:
         pass
 
 
-def live(store, exchange, sender, cycles):
+def live(store, exchange, sender, cycles, executor=None):
     config = AppConfig.model_validate(
         {
             "accounts": [{"name": "main", "initial_balance": "10000"}],
@@ -331,6 +334,7 @@ def live(store, exchange, sender, cycles):
             clock=lambda: exchange.now,
             sleep=exchange.sleep,
             max_cycles=cycles,
+            executor=executor,
         )
     )
 
@@ -384,6 +388,16 @@ def test_a_stop_in_the_last_minute_of_a_day_counts_for_that_day(tmp_path):
     rig.feed(minute(0, 98, start=midnight - timedelta(minutes=1), open_=d(100)))
     view, _, _ = rig.control.status("main", midnight + timedelta(minutes=1))
     assert view.day_pnl == 0 and view.balance < d(10000)
+
+
+def test_the_live_loop_places_paper_orders(tmp_path, registered):
+    store = Store.sqlite(tmp_path / "bot.db")
+    executor = Executor(store, PaperBroker(), "main")
+    live(store, Exchange(minutes=20), Sender(), cycles=10, executor=executor)
+    with store.transaction() as tx:
+        orders = tx.orders("paper")
+    assert [o.role for o in orders].count(Role.ENTRY) >= 1
+    assert any(o.role is Role.STOP for o in orders)
 
 
 def test_history_is_resumable_before_the_first_live_candle_of_a_series(rig):

@@ -18,14 +18,39 @@ class TelegramSecrets:
     chat_id: int | None
 
 
+@dataclass(frozen=True)
+class TestnetSecrets:
+    __test__ = False  # not a pytest class
+    key: str = field(repr=False)  # never printed
+    secret: str = field(repr=False)
+
+
+def testnet_secrets(
+    env_file: Path = Path(".env"), environment: Mapping[str, str] | None = None
+) -> TestnetSecrets:
+    values = _values(env_file, environment)
+    key = values.get("EXCHANGE_TESTNET_API_KEY", "").strip()
+    secret = values.get("EXCHANGE_TESTNET_API_SECRET", "").strip()
+    if not key or not secret:
+        raise MissingSecret(
+            f"set EXCHANGE_TESTNET_API_KEY and EXCHANGE_TESTNET_API_SECRET in {env_file}"
+        )
+    return TestnetSecrets(key, secret)
+
+
+def _values(env_file: Path, environment: Mapping[str, str] | None) -> dict[str, str]:
+    values = {k: v for k, v in dotenv_values(env_file).items() if v}
+    values.update({k: v for k, v in (environment or os.environ).items() if v})
+    return values
+
+
 def telegram_secrets(
     env_file: Path = Path(".env"),
     environment: Mapping[str, str] | None = None,
     *,
     need_chat: bool = True,
 ) -> TelegramSecrets:
-    values = {k: v for k, v in dotenv_values(env_file).items() if v}
-    values.update({k: v for k, v in (environment or os.environ).items() if v})
+    values = _values(env_file, environment)
     token = values.get("TELEGRAM_BOT_TOKEN", "").strip()
     chat = values.get("TELEGRAM_CHAT_ID", "").strip()
     if not token:

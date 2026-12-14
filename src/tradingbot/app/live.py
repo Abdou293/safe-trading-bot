@@ -1,4 +1,7 @@
-"""Live signal mode: public market data in, messages out. No orders are placed."""
+"""Live signal mode: public market data in, messages out.
+
+Orders exist only if paper or testnet execution is switched on in the configuration.
+"""
 
 import asyncio
 import contextlib
@@ -12,8 +15,19 @@ from tradingbot.data.polling import PollingFeed, utc_now
 from tradingbot.data.retry import BackoffPolicy, Sleep, call_with_backoff
 from tradingbot.domain.events import CandleEvent, CandleKind
 from tradingbot.domain.instrument import Instrument
+from tradingbot.execution.executor import Executor
+from tradingbot.execution.paper import PaperBroker
 from tradingbot.persistence.store import Store
 from tradingbot.signals.outbox import Dispatcher, MessageKind
+
+SYNC_SECONDS = 5
+
+
+async def _sync_execution(executor: Executor, clock: Callable[[], datetime]) -> None:
+    """Fills and the kill switch are noticed without waiting for market data."""
+    while True:
+        await asyncio.sleep(SYNC_SECONDS)
+        await asyncio.shield(executor.sync(clock()))
 
 
 async def _instruments(
@@ -43,6 +57,7 @@ async def run_live(
     sleep: Sleep | None = None,
     max_cycles: int | None = None,
     reload: asyncio.Event | None = None,
+    executor: Executor | None = None,
 ) -> None:
     """Runs until stopped. Safe to restart at any moment.
 
@@ -51,22 +66,32 @@ async def run_live(
     """
     dispatcher.recover(clock())
     reload = reload or asyncio.Event()
-    while True:
-        reload.clear()
-        session = asyncio.create_task(
-            _session(config, store, fetcher, dispatcher, clock, sleep, max_cycles)
-        )
-        changed = asyncio.create_task(reload.wait())
-        try:
-            await asyncio.wait({session, changed}, return_when=asyncio.FIRST_COMPLETED)
-        finally:
-            changed.cancel()
-            if not session.done():
-                session.cancel()
+    syncing = asyncio.create_task(_sync_execution(executor, clock)) if executor else None
+    try:
+        while True:
+            reload.clear()
+            session = asyncio.create_task(
+                _session(config, store, fetcher, dispatcher, clock, sleep, max_cycles, executor)
+            )
+            changed = asyncio.create_task(reload.wait())
+            running = {session, changed} | ({syncing} if syncing else set())
+            try:
+                await asyncio.wait(running, return_when=asyncio.FIRST_COMPLETED)
+                if syncing and syncing.done():
+                    syncing.result()  # an unexpected failure stops the process
+            finally:
+                changed.cancel()
+                if not session.done():
+                    session.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await session
+            if not reload.is_set():
+                return
+    finally:
+        if syncing:
+            syncing.cancel()
             with contextlib.suppress(asyncio.CancelledError):
-                await session
-        if not reload.is_set():
-            return
+                await syncing
 
 
 async def _session(
@@ -77,12 +102,15 @@ async def _session(
     clock: Callable[[], datetime],
     sleep: Sleep | None,
     max_cycles: int | None,
+    executor: Executor | None,
 ) -> None:
     with store.transaction() as tx:
         config, problems = with_overrides(config, tx.overrides())
         for problem in problems:
             tx.enqueue(f"override:{problem}"[:200], MessageKind.HEALTH, problem, clock())
     instruments = await _instruments(config, fetcher, sleep or asyncio.sleep)
+    if executor and isinstance(executor.broker, PaperBroker):
+        executor.broker.instruments = instruments
     engine = config.build_engine(instruments, include_disabled=True)
     service = SignalService(
         store,
@@ -111,5 +139,7 @@ async def _session(
     await asyncio.shield(dispatcher.flush(clock()))
     async for event in feed.stream(list(watched)):
         service.handle(event)
+        if executor:
+            await asyncio.shield(executor.on_event(event))
         if not (isinstance(event, CandleEvent) and event.kind is CandleKind.HISTORY):
             await asyncio.shield(dispatcher.flush(clock()))

@@ -18,6 +18,11 @@ instruments:
     min_qty: "0.001"
     min_notional: "20"
 
+# Optional automatic orders: off (default), paper (simulated) or testnet (fake money).
+# There is no live mode. See docs/execution.md.
+execution:
+  mode: off
+
 # Public market data source for live signals: binance or bybit (USDT perpetuals).
 exchange: binance
 
