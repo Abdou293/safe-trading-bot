@@ -172,7 +172,7 @@ Requires Linux, macOS or WSL2, [uv](https://docs.astral.sh/uv/) and, for develop
 [gitleaks](https://github.com/gitleaks/gitleaks).
 
 ```bash
-git clone <repository-url> safe-trading-bot
+git clone https://github.com/Abdou293/safe-trading-bot.git
 cd safe-trading-bot
 uv sync
 uv run python -m tradingbot.app.cli dashboard --demo   # no keys, synthetic data
