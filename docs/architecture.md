@@ -2,7 +2,7 @@
 
 Built: data adapters, session recording, engine, strategies, position sizing, backtester,
 signals, account risk rules, persistence, Telegram delivery and control, the trade
-journal, dashboard, health API and demo mode. Planned: paper and testnet execution.
+journal, dashboard, health API, demo mode and optional paper and testnet execution.
 
 ```text
 DataAdapter (PollingFeed + CcxtFetcher / CSV / Simulated)
@@ -61,7 +61,7 @@ See [signals and risk](signals-and-risk.md).
 | `journal` | Trade journal |
 | `persistence` | Data access layer and migrations |
 | `notify` | Telegram delivery and control commands |
-| `execution` | Live-execution guard, paper and testnet only (off by default) |
+| `execution` | Optional paper and testnet orders, live-execution guard (off by default) |
 | `api` | FastAPI service |
 | `dashboard` | Streamlit dashboard |
 | `app` | CLI, settings, health, logging |
