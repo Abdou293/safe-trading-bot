@@ -143,3 +143,8 @@ Options and trade-offs were proposed, then approved by the project lead.
 - A position without a stop is closed at market.
 - An unconfirmed entry is not sent again; unconfirmed protective orders are.
 - A key with any wallet permission is refused.
+
+### Publishing (approved 2026-12-14)
+
+- Publish before a live Telegram test. The README states that Telegram and the testnet
+  adapter have only been tested against fakes.
